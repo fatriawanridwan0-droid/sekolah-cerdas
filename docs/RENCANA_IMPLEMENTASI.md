@@ -1,141 +1,158 @@
-# Rencana Implementasi - Sekolah Cerdas SIMS
+# Rencana Implementasi - Sekolah Cerdas SIMS (Revisi V1 Refactor)
 
 - Tanggal: 20 Desember 2026
-- Berdasarkan: `docs/AUDIT_FASE0.md` dan `docs/ARSITEKTUR.md`
-- Target: Laravel + Vue 3 (JavaScript) + Inertia.js + Vite + MySQL, Modular Monolith
+- Dasar: keputusan revisi pemilik proyek (satu proyek V1, satu database aktif, refactor bertahap)
+- Prinsip: **REFACTOR, PRESERVE, IMPROVE**
+- Pembanding kondisi awal: `docs/AUDIT_FASE0.md` (tidak diubah)
+- Arsitektur: `docs/ARSITEKTUR.md`
+- Evaluasi frontend: `docs/EVALUASI_FRONTEND.md`
 
-## Prinsip pengerjaan
+## Status Persetujuan
 
-1. Aplikasi yang berjalan (`sekolah_cerdas`, port 8081) tidak diubah sampai sistem baru siap.
-2. Sistem baru dibangun di database terpisah `sekolah_cerdas_v2`.
-3. Setiap fase harus punya migration, backend, authorization, frontend, validasi, audit, dan automated test sebelum dinyatakan selesai.
-4. Progress dicatat di `docs/IMPLEMENTATION_PROGRESS.md`.
-5. Tindakan berisiko menunggu persetujuan (lihat bagian Approval Gates).
+| Kode | Tindakan | Status | Risiko |
+|---|---|---|---|
+| A1 | Git init + `.gitignore` + commit awal | **DISETUJUI & SELESAI** (`6da4bb0`) | Rendah |
+| A2 | Frontend Vue 3 + Inertia | **BELUM** - evaluasi selesai, menunggu pilihan A/B/C | Sedang |
+| A3' | Database uji terpisah (`sekolah_cerdas_test`, tanpa data pribadi) | **BELUM** - rencana diajukan di bawah | Rendah |
+| A4' | Migration additive (roles/permissions, schools, dll.) | **BELUM** - setiap migration dijelaskan sebelum dijalankan | Sedang |
+| A5 | Peralihan auth lama (kolom role) ke RBAC | **BELUM** - setelah uji kompatibilitas | Tinggi |
+| A6 | Pembersihan tabel/DB warisan (`user_sessions`, salinan DB) | **BELUM** - backup dulu | Sedang |
 
-## Approval Gates
-
-| # | Tindakan | Alasan | Risiko | Status |
-|---|---|---|---|---|
-| A1 | `git init` + commit awal | Belum ada version control | Rendah (hanya menambah `.git`) | Menunggu persetujuan |
-| A2 | Pasang `inertiajs/inertia-laravel`, `@inertiajs/vue3`, `vue`, jalankan `npm install` | Frontend target wajib Vue+Inertia | Sedang (mengubah frontend) | Menunggu persetujuan |
-| A3 | Buat database `sekolah_cerdas_v2` dan `sekolah_cerdas_test` | Bangun sistem baru tanpa menyentuh data berjalan | Rendah-sedang (database baru) | Menunggu persetujuan |
-| A4 | Migration skema domain baru di `v2` | Skema target ~100 tabel | Sedang (di DB terpisah, bukan produksi) | Menunggu persetujuan |
-| A5 | Ganti sistem auth/role di aplikasi baru | Kewenangan inti | Tinggi bila di aplikasi berjalan; rendah di v2 | Menunggu persetujuan |
-| A6 | Cutover ke database utama + pensiunkan aplikasi lama | Perubahan produksi | Tinggi | Nanti, setelah paritas |
-
-Tanpa persetujuan A1-A4, pekerjaan yang dapat dilakukan hanya dokumentasi dan analisis (read-only).
+Tidak ada `migrate:fresh`, `db:wipe`, `DROP`, `TRUNCATE`, atau rename/hapus kolom berisi data tanpa persetujuan.
 
 ---
 
-## FASE 1 - Architecture Foundation
+## FASE 1 - Pengamanan dan Pemetaan (Tahap 1)
 
-**Tujuan:** fondasi Laravel + Vue/Inertia + modular + sekolah + account types + auth berjalan.
+**Tujuan:** titik pemulihan aman (selesai) + peta lengkap aplikasi sebelum refactor.
 
-Tugas:
-1. `git init` dan commit awal (A1).
-2. Pasang Inertia + Vue 3 + Vite, konfigurasi `resources/js/app.js`, `vite.config.js` (A2).
-3. Buat struktur `app/Modules/*` + service provider per modul.
-4. Buat database `sekolah_cerdas_v2` dan konfigurasi `.env.v2` / koneksi `v2` (A3).
-5. Migration Core: `schools`, `school_profiles`, `school_settings`, `account_types`, `user_account_types`, `users`, `user_profiles`.
-6. Seeder: satu sekolah demo, account types (pegawai, siswa, orang tua, eksternal), super admin, admin sekolah.
-7. Auth: login/logout/change password memakai `users` baru, session database, rate limit.
-8. Layout Vue dasar (`AppLayout`, `GuestLayout`), halaman login, dashboard placeholder yang terhubung.
-9. Test: login sukses/gagal, role redirect, CSRF, rate limit.
+### 1. Git (SELESAI)
+- `git init` di `D:\sekolah-cerdas`, branch `main`.
+- Git portable (MinGit 2.56.1) di `laravel-tools\git` - tidak mengubah sistem.
+- `.gitignore` dibuat: `.env`, `backups/`, `storage/uploads/`, `node_modules`, `vendor`, composer cache, `*.bak-*`, build, pdf generated, dll.
+- Commit awal `6da4bb0` "Snapshot awal V1 sebelum refactoring (FASE 0 audit selesai)" - 156 file, 0 file sensitif, working tree bersih.
 
-**Exit criteria:** `npm run build` sukses; login berfungsi; test FASE 1 lulus; tidak ada dummy UI.
+### 2. Dokumentasi kondisi database
+- Inventaris 22 tabel + jumlah baris + foreign key + index.
+- Tujuan tiap tabel dan relasinya.
+- Pemetaan ke domain target (lihat `docs/ARSITEKTUR.md` bagian 6).
+- Catatan data pribadi (users, student_registry, uploads) dan perlakuan backup.
+- Output: bagian database di `docs/PETA_APLIKASI.md`.
 
-## FASE 2 - Security Foundation
+### 3. Peta kode
+- 19 controller + 1 model + 38 view Blade + `routes/web.php` + middleware + helper.
+- Untuk setiap controller: route, halaman, tabel yang dibaca/ditulis, fitur.
+- Output: tabel lengkap di `docs/PETA_APLIKASI.md`.
 
-**Tujuan:** RBAC, Policies, Gates, batas super admin vs admin sekolah, audit.
+### 4. Inventaris fitur yang sudah berjalan
+- Auth (login/logout/ganti password/register/reset).
+- Admin: pengguna, daftar induk, kelas, mapel, penugasan, tahun ajaran, jadwal, pengumuman, laporan, rapor, kenaikan kelas, ekspor CSV.
+- Guru: absensi, tugas, nilai, pengumpulan.
+- Siswa: tugas, nilai, laporan, rapor PDF.
+- PDF rapor & panduan, impersonation, audit log.
 
-Tugas:
-1. Migration `roles`, `permissions`, `role_permissions`, `user_roles`.
-2. Seeder role awal + permission dasar.
-3. `RolePolicy`, `UserPolicy`, `SchoolPolicy`; Gate `manage-global`, `manage-school`, `access-all-modules`.
-4. Middleware `EnsureRole`, `EnsureSchoolScope`; global scope `school_id`.
-5. `audit_logs`, `login_histories`; helper audit.
-6. Vue: halaman kelola role/permission (khusus super admin), halaman pengguna dengan aksi sesuai policy.
-7. Test matriks akses: super admin, admin sekolah, guru, siswa; lintas sekolah ditolak.
+### 5. Daftar fitur belum selesai
+- Modul belum ada: keuangan, sarpras, perpustakaan, BK, ekstrakurikuler, notifikasi.
+- Domain belum ada: organisasi, kepegawaian, orang tua, multi-school, PAUD/TK/SMK.
+- RBAC berbasis tabel, Policies, test otomatis.
+- Edit/hapus modul tugas/nilai/absensi/pengguna yang belum lengkap.
+- Porting seed/demo ke Artisan.
 
-**Exit criteria:** matriks akses teruji; admin sekolah tidak bisa mengelola role global; super admin penuh.
-
-## FASE 3 - Organization & HR
-
-Tugas:
-1. Migration organisasi: `organizational_units`, `positions`, `professions`, `position_professions`, `position_levels`, `position_hierarchies`, `organizational_members`, `employee_positions`.
-2. Migration kepegawaian: `employees`, `employment_statuses`, `employee_employments`, `employee_education`, `employee_certifications`, `functional_position_levels`, `employee_functional_positions`, `rank_grades`, `employee_rank_histories`, `employee_documents`, `employee_contracts`, `employee_work_histories`.
-3. Seeder master: status kepegawaian (PNS, PPPK, GTY, GTT, tendik, kontrak, honorer), profesi, pangkat/golongan.
-4. CRUD organisasi + hierarki (configurable, tanpa hardcode).
-5. CRUD pegawai: profil, status kepegawaian, riwayat, penugasan ganda, dokumen.
-6. Vue pages + form + tabel + filter.
-7. Policies: admin sekolah mengelola sekolahnya; super admin semua.
-8. Test: satu pegawai punya 3 penugasan; pangkat terpisah dari jabatan; riwayat tersimpan.
-
-## FASE 4 - Student & Parent
-
-Tugas:
-1. Migration siswa: `students`, `student_profiles`, `student_statuses`, `student_status_histories`, `student_enrollments`, `student_documents`, `student_achievements`, `student_violations`, `student_transfers`.
-2. Migration orang tua: `parents`, `parent_profiles`, `guardian_types`, `parent_student_relations`, `parent_permissions`, `parent_verifications`, `emergency_contacts`.
-3. Impor data lama dari `student_registry` + `users` (idempoten, tervalidasi).
-4. CRUD siswa (status, mutasi, dokumen) dan orang tua (relasi, verifikasi).
-5. Vue pages + Policy akses (siswa milik sendiri, orang tua hanya anak terverifikasi).
-6. Test relasi keluarga, mutasi, pembatasan akses.
-
-## FASE 5 - Academic Foundation
-
-Tugas:
-1. Migration jenjang/tingkat: `school_levels` (PAUD, TK, SD, SMP, SMA, SMK), `school_level_grades`, `school_level_settings`.
-2. `academic_years`, `academic_terms`, `curricula`, `subjects`, `curriculum_subjects`.
-3. `classrooms`, `classroom_students`, `classroom_teachers`, `homeroom_assignments`, `teaching_assignments`, `class_schedules`, `lesson_materials`.
-4. Migrasi data kelas/mapel/tahun ajaran lama.
-5. Vue pages admin akademik; Policy berbasis sekolah/penugasan.
-6. Test: rombel, wali kelas, guru mapel, jadwal bentrok ditolak.
-
-## FASE 6 - Academic Operations
-
-Tugas:
-1. `assignments`, `assignment_submissions` (riwayat versi).
-2. `assessments`, `assessment_components`, `student_grades`, `report_cards`, `report_card_details`.
-3. `attendance_sessions`, `attendance_records`, `attendance_reasons`.
-4. Vue pages guru/siswa; akses sesuai penugasan/kelas.
-5. PDF rapor (dompdf) + validasi.
-6. Test end-to-end absensi, nilai, tugas, rapor.
-
-## FASE 7 - Supporting Modules
-
-Tugas per modul (dikerjakan bertahap, masing-masing dengan test):
-- Keuangan: `fee_types`, `student_invoices`, `payments`, `payment_details`.
-- Sarpras: `assets`, `asset_categories`, `asset_assignments`, `asset_maintenance`.
-- Perpustakaan: `books`, `book_copies`, `book_loans`, `book_returns`.
-- BK: `counseling_cases`, `counseling_sessions`, `counseling_notes` (akses khusus).
-- Ekstrakurikuler: `extracurriculars`, `extracurricular_members`.
-- Komunikasi: `announcements`, `notifications`, `school_events`.
-
-## FASE 8 - Reporting & Quality
-
-1. Dashboard sesuai role (data nyata).
-2. Laporan akademik/keuangan/kepegawaian + ekspor CSV/PDF.
-3. Audit viewer, login history, document access log.
-4. Uji integrasi, uji keamanan (akses lintas sekolah, CSRF, upload, rate limit).
-5. Optimasi query (index, pagination, eager loading).
-6. Dokumentasi akhir + panduan pengguna.
-7. Persiapan cutover (persetujuan A6).
+### Exit criteria FASE 1
+- `docs/PETA_APLIKASI.md` lengkap dan akurat.
+- Daftar fitur berjalan + belum selesai disetujui.
+- Tidak ada perubahan kode fitur pada fase ini.
 
 ---
 
-## Strategi Pengujian
+## FASE 2 - Fondasi Arsitektur Laravel (Tahap 2)
 
-- PHPUnit Feature test per modul dengan database `sekolah_cerdas_test` (MySQL, bukan SQLite).
-- Setiap fitur: minimal test sukses, gagal validasi, dan akses ditolak.
-- Uji lintas sekolah pada modul school-scoped.
-- Uji role matrix untuk setiap halaman kritis.
-- Skrip paritas HTTP lama hanya sebagai pembanding sementara.
+1. Tambah autoload `App\Modules\` di `composer.json` lalu `composer dump-autoload`.
+2. Buat struktur `app/Modules` + service provider per modul.
+3. Pindahkan modul **Core** lebih dulu: `User` model, `AuthController`, `AccountController`, `ImpersonationController`, helper `Audit`/`Csv`/`LegacyPassword` ke `Modules/Core` (atau tetap di `Support` bila lintas modul).
+4. Pindahkan route Core ke `routes/modules/core.php`.
+5. Form Request untuk validasi yang masih menumpuk di controller (bertahap).
+6. Policy/Gate ditambahkan saat RBAC (FASE 3), bukan menduplikasi middleware.
+7. Test: seluruh skrip paritas lama harus tetap lulus setelah pemindahan.
 
-## Pelacakan Progress
+**Exit criteria:** aplikasi tetap identik dari sisi pengguna; test lama lulus; baru setelah itu modul berikutnya (Academics) diekstrak.
 
-Diperbarui setiap fase di `docs/IMPLEMENTATION_PROGRESS.md`:
-- Status fase.
-- File/migration yang dibuat.
-- Dependency yang ditambahkan.
-- Testing dan hasil.
-- Risiko dan sisa pekerjaan.
+## FASE 3 - Akun dan Otorisasi (Tahap 3)
+
+1. Migration additive: `roles`, `permissions`, `role_permissions`, `user_roles`.
+2. Seeder: role dari data lama (`admin` → `admin_sekolah` + `super_admin` untuk akun yang ditunjuk, `teacher` → `guru`, `student` → `siswa`).
+3. Kompatibilitas: login lama tetap memakai `users.role` sampai semua akun teruji.
+4. Policies/Gates; matriks akses super admin vs admin.
+5. Uji kompatibilitas login semua tipe akun lama sebelum peralihan.
+6. UI kelola role/permission (super admin) dengan persetujuan.
+
+**Exit criteria:** tidak ada akun lama yang gagal login; matriks akses teruji; super admin vs admin dibedakan di backend.
+
+## FASE 4 - Penyempurnaan Database (Tahap 4)
+
+Urutan:
+1. `schools`, `school_profiles` + backfill sekolah default.
+2. `account_types`, `user_account_types`, `user_profiles`.
+3. `school_id` nullable pada tabel operasional → backfill → validasi → baru pertimbangkan NOT NULL.
+4. Domain kepegawaian, organisasi, siswa, orang tua, akademik, keuangan, dll. bertahap.
+5. Setiap migration: audit dampak, rollback, validasi sebelum/sesudah, persetujuan bila menyentuh data.
+
+## FASE 5 - Pengembangan Modul (Tahap 5)
+
+Setiap modul dikerjakan lengkap (backend + frontend + validasi + otorisasi + audit + test) sebelum dianggap selesai. Halaman lama tidak dihapus hanya karena arsitektur berubah.
+
+## FASE 6 - Pengujian (Tahap 6)
+
+- PHPUnit di database uji terpisah.
+- Uji kompatibilitas akun lama.
+- Uji data lama tetap terbaca.
+- Uji regresi fitur lama.
+- Uji RBAC baru.
+- Uji modul baru tidak merusak modul lama.
+
+---
+
+## Rencana Database Uji (A3')
+
+Usulan (menunggu persetujuan):
+- Buat database kosong `sekolah_cerdas_test` (tanpa data pribadi).
+- Muat skema dari `database/schema.sql` + tabel Laravel (`sessions`, `cache`, `cache_locks`) + tabel baru dari migration.
+- Konfigurasi PHPUnit (`phpunit.xml`) memakai database ini, bukan SQLite, karena skema memakai fitur MySQL.
+- Setiap test memakai `RefreshDatabase`/transaksi sehingga data uji tidak menumpuk.
+- Tidak menyentuh `sekolah_cerdas`.
+
+## Dampak File (rencana)
+
+| Area | File | Tindakan |
+|---|---|---|
+| Controller | 19 file di `app/Http/Controllers` | Pemindahan bertahap per modul |
+| Model | `app/Models/User.php` | Pindah ke Core, relasi ditambah |
+| Route | `routes/web.php` | Dipecah per modul |
+| View | 38 file Blade | Tetap dulu; dipindah per modul setelah route stabil |
+| Support | `app/Support/{Audit,Csv,LegacyPassword,helpers}.php` | Dipertahankan/dipindah |
+| Provider | `app/Providers/AppServiceProvider.php` | Rate limiter, binding modul |
+| Konfigurasi | `composer.json`, `bootstrap/app.php`, `config/*` | Autoload modul, middleware alias |
+| Database | `database/migrations/*` | Migration baru bertahap |
+| Test | `tests/Feature`, `tests/Unit`, `phpunit.xml` | Test nyata + MySQL test DB |
+
+## Dampak Tabel (rencana)
+
+- **Dipertahankan:** users, classes, levels, subjects, academic_years, teaching_assignments, timetable, assignments, assignment_submissions, assignment_submission_versions, grades, attendance_sessions, attendance_records, announcements, student_registry, audit_logs, password_reset_tokens, sessions, cache, cache_locks, app_settings.
+- **Perlu keputusan:** user_sessions (legacy), database salinan `sekolah_cerdas_laravel`.
+- **Tabel baru bertahap:** roles, permissions, role_permissions, user_roles, schools, school_profiles, account_types, user_account_types, user_profiles, organizational_units, positions, professions, employees, employment_statuses, rank_grades, employee_positions, students, parents, parent_student_relations, academic_terms, curricula, classrooms, classroom_students, homeroom_assignments, assessments, report_cards, fee_types, student_invoices, payments, assets, books, extracurriculars, counseling_cases, notifications, school_events, login_histories, activity_logs, document_access_logs.
+
+## Risiko dan Mitigasi
+
+| Risiko | Dampak | Mitigasi |
+|---|---|---|
+| Refactor memutus route/view lama | Aplikasi rusak | Per modul, test paritas setelah tiap pemindahan, commit Git |
+| Migration menyentuh data | Data hilang | Backup, rollback, validasi, persetujuan |
+| RBAC memblokir akun lama | Tidak bisa login | Kompatibilitas role lama + uji sebelum peralihan |
+| Tabel/logika duplikat | Kebingungan | Audit dulu, jangan buat tabel baru jika sudah ada padanannya |
+| Test DB mengganggu data V1 | Data tercemar | Database uji terpisah, tanpa data pribadi |
+| Frontend rewrite | 38 halaman rusak | Tunggu evaluasi; hybrid bertahap |
+| Tanpa version control sebelumnya | Tidak bisa rollback | Git sudah aktif |
+
+## Pelacakan
+
+Semua progres dicatat di `docs/IMPLEMENTATION_PROGRESS.md` dan di-commit ke Git setiap tahap selesai.

@@ -1,39 +1,49 @@
 # Implementation Progress - Sekolah Cerdas SIMS
 
-Diperbarui setiap fase selesai. Status: `BELUM` / `BERJALAN` / `SELESAI` / `MENUNGGU PERSETUJUAN`.
+Diperbarui setiap tahap selesai. Status: `BELUM` / `BERJALAN` / `SELESAI` / `MENUNGGU PERSETUJUAN`.
 
-| Fase | Status | Ringkasan |
+## Ringkasan
+
+| Tahap | Status | Ringkasan |
 |---|---|---|
-| FASE 0 - Project Audit | **SELESAI** | Audit read-only selesai; dokumentasi dibuat |
-| FASE 1 - Architecture Foundation | MENUNGGU PERSETUJUAN | Perlu A1-A3 (Git, Inertia/Vue, database v2) |
-| FASE 2 - Security Foundation | BELUM | RBAC, Policy, super admin vs admin sekolah |
-| FASE 3 - Organization & HR | BELUM | Organisasi, profesi, jabatan, pangkat, kepegawaian |
-| FASE 4 - Student & Parent | BELUM | Siswa, orang tua, relasi, mutasi |
-| FASE 5 - Academic Foundation | BELUM | Tahun ajaran, kurikulum, kelas, jadwal |
-| FASE 6 - Academic Operations | BELUM | Absensi, tugas, nilai, rapor |
-| FASE 7 - Supporting Modules | BELUM | Keuangan, sarpras, perpustakaan, BK, ekstrakurikuler, komunikasi |
-| FASE 8 - Reporting & Quality | BELUM | Laporan, audit, uji integrasi & keamanan, dokumentasi akhir |
+| FASE 0 - Project Audit | **SELESAI** | Audit read-only; `docs/AUDIT_FASE0.md` (tidak diubah) |
+| A1 - Git | **SELESAI** | Repo Git `main`, commit awal `6da4bb0` |
+| A2 - Frontend | MENUNGGU KEPUTUSAN | Evaluasi selesai: `docs/EVALUASI_FRONTEND.md` |
+| A3' - Database uji | MENUNGGU PERSETUJUAN | Rencana di `docs/RENCANA_IMPLEMENTASI.md` |
+| A4' - Migration additive | MENUNGGU PERSETUJUAN | Per migration, dijelaskan dulu |
+| FASE 1 - Pengamanan & Pemetaan | BERJALAN (sebagian) | Git selesai; peta aplikasi berikutnya |
+| FASE 2 - Fondasi Arsitektur | BELUM | Menunggu peta aplikasi |
+| FASE 3 - Akun & Otorisasi | BELUM | RBAC bertahap |
+| FASE 4 - Database | BELUM | Additive migration |
+| FASE 5 - Modul | BELUM | Modul per domain |
+| FASE 6 - Pengujian | BELUM | PHPUnit MySQL test DB |
+
+## A1 - Git (SELESAI, 20/12/2026)
+
+- Git portable (MinGit 2.56.1) di `laravel-tools\git` (tidak masuk repo, tidak mengubah sistem).
+- Repo di `D:\sekolah-cerdas`, branch `main`.
+- Identitas lokal repo: `Sekolah Cerdas Dev <dev@sekolah.local>` (bisa diganti pemilik).
+- `.gitignore` mengecualikan: `.env`, `backups/`, `storage/uploads/`, `node_modules`, `vendor`, composer cache, `*.bak-*`, build Vite, PDF generated, folder Git portable.
+- Commit awal: `6da4bb0` - 156 file, 0 file sensitif, working tree bersih.
+- Verifikasi: `.env`, `laravel/.env`, `backups`, `storage/uploads`, `node_modules`, `vendor`, `composer.phar`, `ui-preview` semuanya terabaikan.
 
 ## FASE 0 - Project Audit (SELESAI)
 
-- Diperiksa: struktur project, framework/versi, frontend, backend, database, dependency, kode lama.
-- Ditemukan:
-  - Laravel 12.77 + PHP 8.2.12 + MySQL 8.0.46 sudah berjalan.
-  - Frontend masih Blade + CSS; belum Vue 3 + Inertia.
-  - Database legacy 22 tabel, 1.030 user, 2.358 nilai; belum ada domain organisasi/kepegawaian/orang tua/keuangan.
-  - Belum ada Git, belum ada modular monolith, belum ada test nyata.
-- Dokumentasi dibuat:
-  - `docs/AUDIT_FASE0.md`
-  - `docs/ARSITEKTUR.md`
-  - `docs/RENCANA_IMPLEMENTASI.md`
-  - `docs/IMPLEMENTATION_PROGRESS.md`
-- Tidak ada file atau database yang diubah pada fase ini.
+- Laravel 12.77, PHP 8.2.12, MySQL 8.0.46, Node 26.13.1, Composer 2.11.4.
+- Frontend saat ini Blade + CSS (belum Vue/Inertia), tidak ada `node_modules` Laravel.
+- Database `sekolah_cerdas`: 22 tabel, 1.030 user (2 admin, 16 guru, 1.012 siswa), 2.358 nilai, 42 kelas, 13 tahun ajaran, 36 FK, InnoDB.
+- Belum ada Git (kini sudah), belum ada modular monolith, RBAC tabel, Policies, test nyata.
+- Catatan lengkap: `docs/AUDIT_FASE0.md`.
 
-## Persetujuan yang dinanti
+## Keputusan arah (revisi)
 
-- A1: `git init` dan commit awal.
-- A2: pasang Inertia + Vue 3 + `npm install`.
-- A3: buat database `sekolah_cerdas_v2` dan `sekolah_cerdas_test`.
-- A4: migration skema domain baru di database v2.
+- Tidak ada proyek/database V2.
+- V1 tetap proyek utama dan database aktif.
+- Refactor, preserve, improve - bukan rewrite.
 
-Setelah A1-A4 disetujui, FASE 1 dikerjakan sampai selesai sebelum lanjut FASE 2.
+## Pekerjaan berikutnya
+
+1. (FASE 1) Peta aplikasi: controller, view, route, middleware, tabel → `docs/PETA_APLIKASI.md`.
+2. Inventaris fitur berjalan dan belum selesai.
+3. Setelah disetujui: ekstraksi modul Core (FASE 2) tanpa mengubah perilaku.
+4. Setelah itu: RBAC kompatibel (FASE 3) dan migration additive (FASE 4).
