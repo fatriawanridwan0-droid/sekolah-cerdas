@@ -3,6 +3,7 @@
 namespace App\Services\Access;
 
 use App\Models\User;
+use Illuminate\Support\Facades\Log;
 
 class AccountAccessService
 {
@@ -19,13 +20,26 @@ class AccountAccessService
     }
 
     /**
-     * Gabungan role dari tabel user_roles dan role lama (dual-read).
+     * Role baru (user_roles) menang. Role lama hanya fallback bila pivot kosong,
+     * agar konflik data lama/baru tidak menambah akses (no privilege escalation).
      */
+    public function mergeRoleCodes(array $pivotCodes, ?string $legacyRole): array
+    {
+        if ($pivotCodes !== []) {
+            return array_values(array_unique($pivotCodes));
+        }
+        return $this->legacyRoleToRoleCodes($legacyRole);
+    }
+
     public function roleCodes(User $user): array
     {
-        $pivot = $user->roles()->pluck('code')->all();
-        $legacy = $this->legacyRoleToRoleCodes($user->role);
-        return array_values(array_unique(array_merge($pivot, $legacy)));
+        try {
+            $pivot = $user->roles()->pluck('code')->all();
+        } catch (\Throwable $e) {
+            Log::warning('Gagal membaca role pengguna, memakai role lama: '.$e->getMessage());
+            $pivot = [];
+        }
+        return $this->mergeRoleCodes($pivot, $user->role);
     }
 
     public function hasRoleCode(User $user, string $code): bool

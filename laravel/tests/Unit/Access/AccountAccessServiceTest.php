@@ -21,4 +21,25 @@ class AccountAccessServiceTest extends TestCase
         $this->assertSame([], $service->legacyRoleToRoleCodes('unknown'));
         $this->assertSame([], $service->legacyRoleToRoleCodes(null));
     }
+
+    public function test_role_baru_menang_atas_role_lama(): void
+    {
+        $service = new AccountAccessService();
+        // Pivot berisi siswa, legacy admin: tidak boleh menjadi admin.
+        $this->assertSame(['siswa'], $service->mergeRoleCodes(['siswa'], 'admin'));
+        $this->assertSame(['super_admin'], $service->mergeRoleCodes(['super_admin'], 'admin'));
+    }
+
+    public function test_role_lama_dipakai_bila_pivot_kosong(): void
+    {
+        $service = new AccountAccessService();
+        $this->assertSame(['admin_sekolah'], $service->mergeRoleCodes([], 'admin'));
+        $this->assertSame([], $service->mergeRoleCodes([], 'unknown'));
+    }
+
+    public function test_pivot_duplikat_dibersihkan(): void
+    {
+        $service = new AccountAccessService();
+        $this->assertSame(['guru', 'wali_kelas'], $service->mergeRoleCodes(['guru', 'wali_kelas', 'guru'], null));
+    }
 }
