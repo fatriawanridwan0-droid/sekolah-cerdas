@@ -1,6 +1,8 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
 
 use App\Support\Audit;
 use Illuminate\Http\Request;
@@ -162,3 +164,5 @@ class PromotionController extends Controller
             ->with('flash', ['type' => 'success', 'message' => "Kenaikan kelas selesai: {$moved} siswa dipindahkan, {$retained} ditandai tinggal kelas, {$pairs} kelas dipetakan."]);
     }
 }
+
+

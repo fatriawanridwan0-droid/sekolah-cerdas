@@ -1,6 +1,8 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
 
 use App\Support\Audit;
 use Illuminate\Http\Request;
@@ -95,3 +97,5 @@ class AnnouncementController extends Controller
         return $data;
     }
 }
+
+

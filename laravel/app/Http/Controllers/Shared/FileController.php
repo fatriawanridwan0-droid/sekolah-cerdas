@@ -1,6 +1,8 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\Shared;
+
+use App\Http\Controllers\Controller;
 
 use Illuminate\Http\Request;
 
@@ -33,3 +35,5 @@ class FileController extends Controller
         return \Illuminate\Support\Facades\Storage::disk('uploads')->download($filename);
     }
 }
+
+

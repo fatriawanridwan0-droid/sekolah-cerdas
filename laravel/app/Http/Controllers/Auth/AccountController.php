@@ -1,6 +1,8 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\Auth;
+
+use App\Http\Controllers\Controller;
 
 use App\Support\LegacyPassword;
 use Illuminate\Http\Request;
@@ -33,3 +35,5 @@ class AccountController extends Controller
         return redirect('/')->with('status', 'Password berhasil diperbarui.');
     }
 }
+
+

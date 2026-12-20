@@ -1,9 +1,9 @@
 <?php
 
-use App\Http\Controllers\AccountController;
-use App\Http\Controllers\FileController;
-use App\Http\Controllers\GuideController;
-use App\Http\Controllers\ImpersonationController;
+use App\Http\Controllers\Auth\AccountController;
+use App\Http\Controllers\Shared\FileController;
+use App\Http\Controllers\Shared\GuideController;
+use App\Http\Controllers\Shared\ImpersonationController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth')->group(function () {
@@ -16,3 +16,6 @@ Route::middleware('auth')->group(function () {
     Route::post('/impersonate/stop', [ImpersonationController::class, 'stop']);
     Route::post('/impersonate/{id}', [ImpersonationController::class, 'start'])->whereNumber('id');
 });
+
+
+

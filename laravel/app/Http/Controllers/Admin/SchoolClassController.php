@@ -1,6 +1,8 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
 
 use App\Support\Audit;
 use Illuminate\Database\QueryException;
@@ -138,3 +140,5 @@ class SchoolClassController extends Controller
         return redirect('/admin/classes')->with('flash', ['type' => 'success', 'message' => 'Kelas berhasil dihapus.']);
     }
 }
+
+

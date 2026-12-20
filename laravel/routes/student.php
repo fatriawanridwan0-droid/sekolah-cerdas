@@ -1,6 +1,6 @@
 <?php
 
-use App\Http\Controllers\StudentController;
+use App\Http\Controllers\Student\StudentController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'role:student'])->prefix('student')->group(function () {
@@ -13,3 +13,6 @@ Route::middleware(['auth', 'role:student'])->prefix('student')->group(function (
     Route::get('/report/print', [StudentController::class, 'reportPrint']);
     Route::get('/report/pdf', [StudentController::class, 'reportPdf']);
 });
+
+
+

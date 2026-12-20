@@ -1,6 +1,8 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
 
 use App\Support\Audit;
 use Illuminate\Database\QueryException;
@@ -56,3 +58,5 @@ class TeachingAssignmentController extends Controller
         return redirect('/admin/teaching-assignments')->with('flash', ['type' => 'success', 'message' => 'Penugasan guru berhasil disimpan.']);
     }
 }
+
+

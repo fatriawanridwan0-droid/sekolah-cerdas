@@ -1,16 +1,16 @@
 <?php
 
-use App\Http\Controllers\AcademicYearController;
-use App\Http\Controllers\AdminController;
-use App\Http\Controllers\AnnouncementController;
-use App\Http\Controllers\PromotionController;
-use App\Http\Controllers\ReportController;
-use App\Http\Controllers\RosterController;
-use App\Http\Controllers\SchoolClassController;
-use App\Http\Controllers\SubjectController;
-use App\Http\Controllers\TeachingAssignmentController;
-use App\Http\Controllers\TimetableController;
-use App\Http\Controllers\UserController;
+use App\Http\Controllers\Admin\AcademicYearController;
+use App\Http\Controllers\Admin\AdminController;
+use App\Http\Controllers\Admin\AnnouncementController;
+use App\Http\Controllers\Admin\PromotionController;
+use App\Http\Controllers\Admin\ReportController;
+use App\Http\Controllers\Admin\RosterController;
+use App\Http\Controllers\Admin\SchoolClassController;
+use App\Http\Controllers\Admin\SubjectController;
+use App\Http\Controllers\Admin\TeachingAssignmentController;
+use App\Http\Controllers\Admin\TimetableController;
+use App\Http\Controllers\Admin\UserController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'role:admin'])->prefix('admin')->group(function () {
@@ -64,3 +64,6 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->group(function () {
 
     Route::get('/reports', [ReportController::class, 'index']);
 });
+
+
+

@@ -1,6 +1,8 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
 
 use App\Support\Audit;
 use Illuminate\Database\QueryException;
@@ -53,3 +55,5 @@ class AcademicYearController extends Controller
         return redirect('/admin/academic-years')->with('flash', ['type' => 'success', 'message' => 'Tahun ajaran aktif diperbarui.']);
     }
 }
+
+

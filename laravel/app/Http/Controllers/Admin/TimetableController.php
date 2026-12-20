@@ -1,6 +1,8 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
 
 use App\Support\Audit;
 use Illuminate\Http\Request;
@@ -69,3 +71,5 @@ class TimetableController extends Controller
         return redirect('/admin/timetable')->with('flash', ['type' => 'success', 'message' => 'Jadwal pelajaran berhasil disimpan.']);
     }
 }
+
+

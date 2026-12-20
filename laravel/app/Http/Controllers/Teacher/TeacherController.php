@@ -1,6 +1,8 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\Teacher;
+
+use App\Http\Controllers\Controller;
 
 use App\Support\Audit;
 use Illuminate\Http\Request;
@@ -312,3 +314,5 @@ class TeacherController extends Controller
             ->with('flash', ['type' => 'success', 'message' => 'Absensi tanggal tersebut berhasil dihapus.']);
     }
 }
+
+

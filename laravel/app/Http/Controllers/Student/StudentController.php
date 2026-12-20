@@ -1,6 +1,8 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\Student;
+
+use App\Http\Controllers\Controller;
 
 use App\Services\StudentReport;
 use App\Support\Audit;
@@ -188,3 +190,5 @@ class StudentController extends Controller
         return $pdf->stream('rapor-'.$data['student']->identifier.'.pdf');
     }
 }
+
+

@@ -1,6 +1,6 @@
 <?php
 
-use App\Http\Controllers\TeacherController;
+use App\Http\Controllers\Teacher\TeacherController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'role:teacher'])->prefix('teacher')->group(function () {
@@ -16,3 +16,6 @@ Route::middleware(['auth', 'role:teacher'])->prefix('teacher')->group(function (
     Route::get('/submissions', [TeacherController::class, 'submissions']);
     Route::post('/submissions/{id}/grade', [TeacherController::class, 'gradeSubmission']);
 });
+
+
+

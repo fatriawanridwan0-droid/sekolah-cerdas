@@ -1,4 +1,4 @@
-﻿import dotenv from 'dotenv';
+import dotenv from 'dotenv';
 
 // Uji paritas tahap 1 Laravel tanpa mencetak kredensial.
 dotenv.config({ path: 'D:/sekolah-cerdas/.env', quiet: true });

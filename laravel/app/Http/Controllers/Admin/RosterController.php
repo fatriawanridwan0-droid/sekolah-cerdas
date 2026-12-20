@@ -1,6 +1,8 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
 
 use App\Support\Audit;
 use App\Support\Csv;
@@ -96,3 +98,5 @@ class RosterController extends Controller
         return redirect('/admin/roster')->with('flash', ['type' => 'success', 'message' => 'Siswa ditambahkan ke daftar induk. Siswa dapat membuat akun dengan data yang cocok.']);
     }
 }
+
+

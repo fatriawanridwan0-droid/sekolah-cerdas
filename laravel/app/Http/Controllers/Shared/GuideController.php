@@ -1,6 +1,8 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\Shared;
+
+use App\Http\Controllers\Controller;
 
 use Barryvdh\DomPDF\Facade\Pdf;
 
@@ -15,3 +17,5 @@ class GuideController extends Controller
         return $pdf->stream('panduan-sekolah-cerdas.pdf');
     }
 }
+
+

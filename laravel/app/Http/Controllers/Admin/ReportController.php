@@ -1,6 +1,8 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
 
 use App\Services\StudentReport;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -51,3 +53,5 @@ class ReportController extends Controller
         return view('admin.reports', compact('attendance', 'grades'));
     }
 }
+
+

@@ -1,6 +1,8 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
 
 use App\Support\Audit;
 use App\Support\Csv;
@@ -180,3 +182,5 @@ class UserController extends Controller
         return redirect('/admin/users')->with('flash', ['type' => 'success', 'message' => 'Password sementara berhasil diperbarui. Sampaikan melalui kanal aman; pengguna wajib mengganti password saat login pertama.']);
     }
 }
+
+

@@ -1,6 +1,8 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\Auth;
+
+use App\Http\Controllers\Controller;
 
 use App\Support\Audit;
 use Illuminate\Http\Request;
@@ -225,3 +227,5 @@ class AuthController extends Controller
         return redirect('/login')->with('flash', ['type' => 'success', 'message' => 'Password berhasil diperbarui. Silakan masuk kembali.']);
     }
 }
+
+

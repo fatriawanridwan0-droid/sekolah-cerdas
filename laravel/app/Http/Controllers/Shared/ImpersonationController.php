@@ -1,6 +1,8 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\Shared;
+
+use App\Http\Controllers\Controller;
 
 use App\Models\User;
 use App\Support\Audit;
@@ -59,3 +61,5 @@ class ImpersonationController extends Controller
         return redirect('/admin')->with('flash', ['type' => 'success', 'message' => 'Kembali ke akun admin.']);
     }
 }
+
+
