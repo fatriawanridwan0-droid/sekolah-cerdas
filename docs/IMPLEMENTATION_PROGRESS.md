@@ -51,12 +51,16 @@ Diperbarui setiap tahap selesai. Status: `BELUM` / `BERJALAN` / `SELESAI` / `MEN
 - `sekolah_cerdas_test` hanya untuk PHPUnit/uji otomatis (skema tanpa data pribadi), bukan pengganti uji alur pengguna.
 - Standar lengkap: `docs/STANDAR_PENGUJIAN.md`.
 
-## FASE 3 - Akun & Otorisasi (rancangan selesai, menunggu persetujuan)
+## FASE 3 - Akun & Otorisasi (rancangan revisi, menunggu persetujuan)
 
 - Audit read-only: `users.role` enum (admin/teacher/student), 2 admin, 16 guru, 1.015 siswa, middleware `EnsureRole`, impersonation admin; tidak ada tabel role/permission.
-- Rancangan lengkap di `docs/FASE3_RANCANGAN_OTORISASI.md`: Account Type, Role, Profession, Permission, Data Scope, matriks akses, usulan 8 tabel baru (aditif), migrasi kompatibel, rencana implementasi, dan rencana uji UI.
-- Tidak ada database, akun, atau login yang diubah pada tahap ini.
-- Menunggu keputusan: akun super admin pertama, daftar role, profesi awal, data scope, izin A4' batch 1, dan cakupan UI kelola role.
+- Rancangan lengkap: `docs/FASE3_RANCANGAN_OTORISASI.md` (Account Type, Role, Profession, Permission, Data Scope, matriks akses, 8 tabel baru aditif, migrasi kompatibel, rencana uji UI).
+- Revisi 20/12: profesi dikelola lewat UI, definisi data scope diperjelas, dan relasi orang tua-anak dinyatakan belum tercakup 8 tabel (akses anak ditunda sampai verifikasi ada).
+- **Inventaris seluruh akun** dibuat sebagai baseline: Excel 8 sheet di folder lokal `laporan/` (tidak di-commit karena berisi data pribadi). Validasi: **1.033 akun, 1.033 ID unik, jumlah per role cocok dengan database**.
+  - 2 admin, 16 guru, 1.015 siswa.
+  - 42 akun perlu diverifikasi: 30 tanpa `created_by`, 12 guru tanpa penugasan mengajar.
+  - Kandidat Super Admin dari UI: `ADMIN001` (id 1) atau `admin` (id 15) - rekomendasi `ADMIN001` = super_admin, `admin` = admin_sekolah, menunggu konfirmasi.
+- Tidak ada database, akun, login, atau middleware yang diubah pada tahap ini.
 
 ## Pekerjaan berikutnya
 

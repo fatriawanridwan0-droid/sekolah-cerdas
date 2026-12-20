@@ -1,4 +1,4 @@
-import dotenv from 'dotenv';
+﻿import dotenv from 'dotenv';
 import fs from 'node:fs';
 import path from 'node:path';
 import mysql from 'mysql2/promise';
@@ -67,6 +67,7 @@ await db.end();
 const admin = new Client();
 await login(admin, 'ADMIN001', env.SEED_ADMIN_PASSWORD);
 await save(admin, 'users.html', '/admin/users');
+await save(admin, 'users-admin.html', '/admin/users?role=admin');
 await save(admin, 'classes.html', '/admin/classes');
 await save(admin, 'reports.html', '/admin/reports');
 await save(admin, 'promotion.html', '/admin/promotion');
@@ -86,3 +87,4 @@ await save(siswa, 'student-assignments.html', '/student/assignments');
 await save(siswa, 'student-grades.html', '/student/grades');
 await save(siswa, 'student-report.html', '/student/report');
 await save(siswa, 'student-report-print.html', '/student/report/print');
+

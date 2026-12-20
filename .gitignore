@@ -27,6 +27,7 @@ laravel/storage/framework/views/
 laravel/storage/logs/
 laravel/bootstrap/cache/*.php
 backups/
+laporan/
 docs/*.pdf
 
 # Backup lokal & artefak

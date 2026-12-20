@@ -1,9 +1,10 @@
 # FASE 3 - Rancangan Fondasi Akun, Role, Profesi, Permission, dan Otorisasi
 
 - Tanggal: 20 Desember 2026
-- Status: **rancangan - menunggu persetujuan**. Belum ada database/login yang diubah.
+- Status: **rancangan revisi - menunggu persetujuan**. Belum ada database/login yang diubah.
 - Dasar: keputusan pemilik proyek (A. tujuan FASE 3), `docs/ARSITEKTUR.md`, `docs/STANDAR_PENGUJIAN.md`
 - Prinsip: Laravel-native (Middleware, Gate, Policy, Model, Service), kompatibel dengan akun lama, tanpa database V2.
+- Revisi 20/12/2026: akun super admin harus diperiksa lewat UI, profesi dikelola lewat UI, definisi data scope diperjelas, dan relasi orang tua-anak belum tercakup 8 tabel.
 
 ---
 
@@ -75,7 +76,12 @@ Satu akun bisa punya lebih dari satu jenis (mis. pegawai yang juga orang tua).
 
 `professions` (configurable via UI): guru, guru_bk, kepala_sekolah, wakil_kepala_sekolah, tenaga_kependidikan, operator, bendahara, pustakawan, laboran, administrator_sistem, siswa, orang_tua, dll.
 `user_professions`: user_id, profession_id, started_at, ended_at, is_active, notes.
-**Satu akun staff dapat memiliki beberapa profesi** (mis. guru + wali kelas + wakil kepala - jabatan lain menyusul di modul organisasi).
+
+Ketentuan:
+- **Satu akun staff dapat memiliki beberapa profesi sekaligus** (contoh: guru + wali kelas + wakil kepala).
+- Profesi **tidak dikunci di kode**: super admin dapat menambah, mengubah, dan menonaktifkan profesi lewat UI.
+- Menambah profesi **tidak membuat akun baru**.
+- **Profesi berbeda dari role**: profesi = jenis pekerjaan/keahlian; role = izin memakai aplikasi. Contoh: seseorang berprofesi `guru` tetapi role-nya `wali_kelas` pada kelas tertentu.
 
 ### 2.3 Role (akses aplikasi)
 
@@ -85,6 +91,12 @@ Role awal:
 
 `user_roles`: user_id, role_id, assigned_by, assigned_at, expires_at (nullable), unik per user+role.
 Role **bukan** profesi dan **bukan** jabatan. Role = izin memakai aplikasi; profesi = jenis kerja; jabatan = posisi organisasi (modul berikutnya).
+
+Ketentuan tambahan:
+- `super_admin`: kewenangan penuh seluruh sistem.
+- `admin_sekolah`: akses ke **seluruh modul**, termasuk modul baru di masa depan, **tanpa dibatasi profesi atau penugasan**.
+- Hanya `super_admin` yang boleh mengelola role, permission global, dan konfigurasi inti sistem.
+- Role lain (kepala sekolah, wakil, guru, wali kelas, dll.) mengikuti permission dan data scope masing-masing.
 
 ### 2.4 Permission
 
@@ -105,14 +117,19 @@ Akses modul baru otomatis: `PermissionService::allows($user, $ability)` memberi 
 `roles.data_scope` enum: `all`, `school`, `assigned`, `own`, `children`, `position`.
 Diterapkan lewat Policy/Query:
 
-| Scope | Arti | Dipakai |
-|---|---|---|
-| all | semua data, semua sekolah | super_admin |
-| school | semua data sekolah sendiri | admin_sekolah |
-| assigned | kelas/mapel yang ditugaskan | guru, wali_kelas |
-| own | data sendiri | siswa |
-| children | anak yang relasinya terverifikasi | orang_tua |
-| position | sesuai penugasan jabatan | staff lain |
+| Scope | Cara kerja | Sumber data | Status FASE 3 |
+|---|---|---|---|
+| `all` | Tanpa filter; semua sekolah dan data global | - | Aktif untuk super_admin |
+| `school` | Difilter `school_id` milik pengguna | `users.school_id`/relasi sekolah (belum ada) | Disiapkan; sekarang satu sekolah sehingga semua data sekolahnya |
+| `assigned` | Hanya kelas/mapel yang ditugaskan | `teaching_assignments`, `classes.homeroom_teacher_id` | Aktif untuk guru/wali kelas |
+| `own` | Hanya baris milik sendiri (`student_id = user id`) | `assignment_submissions`, `grades`, `attendance_records` | Aktif untuk siswa |
+| `children` | Hanya anak dengan relasi terverifikasi | `parent_student_relations` + `parent_verifications` (**belum ada**) | **Tidak diaktifkan**; akses ditolak sampai FASE 4 |
+| `position` | Hanya data unit/penugasan yang tercatat | `employee_positions` (**belum ada di FASE 3**) | Fallback: permission role/profesi, bukan data kelas |
+
+Catatan:
+- `school` disiapkan untuk pengembangan berikutnya, tetapi **tidak** membuat sistem multi-tenant dan tidak mengubah arsitektur satu sekolah satu database.
+- `position` baru dapat menegakkan batas data setelah modul organisasi/kepegawaian memiliki `employee_positions`; sebelum itu, scope turun ke permission role/profesi.
+- Akses orang tua ke data anak **tidak boleh aktif** sebelum mekanisme relasi dan verifikasi jelas (lihat bagian 4a).
 
 ### 2.6 Diagram relasi
 
@@ -169,6 +186,15 @@ user_roles (id, user_id FK, role_id FK, assigned_by FK users NULL, assigned_at, 
 Tidak ada kolom yang dihapus, diganti nama, atau diubah tipe. `users.role` tetap dipertahankan sebagai kompatibilitas.
 
 **Tidak termasuk FASE 3:** `schools`, `school_id`, organisasi/kepegawaian, orang tua (FASE 4+).
+
+### 4a. Relasi orang tua - anak
+
+Delapan tabel di atas **belum** mencakup relasi orang tua-anak. Saat ini belum ada tabel `parents`, `parent_student_relations`, maupun `parent_verifications`.
+
+Keputusan rancangan:
+- FASE 3 **tidak mengaktifkan** akses data anak untuk role `orang_tua` (akses ditolak).
+- FASE 4 (modul siswa & orang tua) menambahkan tabel relasi + verifikasi sebelum akses dibuka.
+- Tidak ada tabel tambahan yang dibuat sekarang.
 
 ---
 
@@ -242,11 +268,19 @@ Bukti: screenshot, console log, status network, dan pemeriksaan database setelah
 
 ## 9. Keputusan yang diminta
 
-1. **Akun Super Admin pertama**: usulan saya `ADMIN001` menjadi `super_admin`, dan akun `admin` menjadi `admin_sekolah`. Setuju, atau pilih akun lain?
+1. **Akun Super Admin pertama** - hasil pemeriksaan UI `/admin/users?role=admin` (2 akun):
+
+   | User ID | Nomor induk | Nama | Email | Role lama |
+   |---:|---|---|---|---|
+   | 15 | `admin` | Administrator | admin@demo.sekolah.local | admin |
+   | 1 | `ADMIN001` | Administrator Demo | admin001@demo.sekolah.local | admin |
+
+   Rekomendasi: `ADMIN001` (id 1) menjadi `super_admin`, `admin` (id 15) menjadi `admin_sekolah`. Alasan: ADMIN001 adalah akun demo utama yang dipakai saat ini. Mohon konfirmasi.
 2. **Daftar role awal** di bagian 2.3 - setuju?
 3. **Profesi awal** di bagian 2.2 - tambah/kurangi?
-4. **Data scope** `all/school/assigned/own/children/position` - setuju?
-5. **A4' batch 1**: izin membuat 8 tabel baru (tanpa mengubah tabel lama)?
-6. **UI kelola role/permission**: dibuat di FASE 3 (Blade, hanya super admin) - setuju?
+4. **Data scope** `all/school/assigned/own/children/position` beserta definisi di bagian 2.5 - setuju?
+5. **A4' batch 1**: disetujui prinsipnya - 8 tabel baru, tanpa mengubah tabel lama, `users.role` tetap, koneksi utama tidak diubah, seeder idempoten, rollback drop tabel baru, tanpa reset/cleanup data.
+6. **UI kelola role/permission**: disetujui - Blade, hanya super admin, setiap perubahan permission diaudit.
+7. **Relasi orang tua-anak**: tidak termasuk 8 tabel; akses anak ditunda ke FASE 4 - setuju?
 
-Setelah enam keputusan ini disetujui, implementasi dimulai dari langkah 3.2.
+Setelah keputusan ini disetujui, implementasi dimulai dari langkah 3.2.
