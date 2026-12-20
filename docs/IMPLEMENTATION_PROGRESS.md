@@ -13,7 +13,7 @@ Diperbarui setiap tahap selesai. Status: `BELUM` / `BERJALAN` / `SELESAI` / `MEN
 | A4' - Migration additive | MENUNGGU PERSETUJUAN | Per migration, dijelaskan dulu |
 | FASE 1 - Pengamanan & Pemetaan | **SELESAI** | `docs/PETA_APLIKASI.md` |
 | FASE 2 - Fondasi Arsitektur | **SELESAI** | Route per area, controller per area, Form Request; 3 commit |
-| FASE 3 - Akun & Otorisasi | BERJALAN (batch 1 selesai) | 8 tabel aditif + seeder terverifikasi; menunggu persetujuan berikutnya |
+| FASE 3 - Akun & Otorisasi | BERJALAN (audit batch 2 selesai) | Batch 1 (8 tabel + seeder) selesai; audit Service/Scope/Gate menunggu persetujuan |
 | FASE 4 - Database | BELUM | Additive migration |
 | FASE 5 - Modul | BELUM | Modul per domain |
 | FASE 6 - Pengujian | BELUM | PHPUnit MySQL test DB |
@@ -79,6 +79,18 @@ Persetujuan A4' diberikan. Yang dijalankan:
 - **Catatan:** `migrations` dibuat Laravel. Migration bawaan di `database/migrations` **jangan dijalankan** karena akan bentrok dengan skema lama.
 
 Belum dikerjakan (menunggu persetujuan baru): Service, Data Scope, Gate/Policy, UI Role/Permission, perubahan login/middleware.
+
+## FASE 3 - Audit batch 2 (SELESAI, read-only)
+
+- Dokumen: `docs/FASE3_AUDIT_BATCH2.md` (8 output: diagram, rancangan Service, Data Scope, Gate/Policy, daftar file, risiko, strategi uji, rekomendasi bertahap).
+- Temuan penting:
+  - F1 (Tinggi): admin mana pun bisa "Masuk sebagai" akun admin lain, termasuk Super Admin.
+  - F2 (Tinggi): Admin Sekolah bisa menonaktifkan/mereset/mengedit akun Super Admin.
+  - F2b (Sedang): tidak ada batas reset password akun sendiri.
+  - F3: middleware hanya memakai `users.role` (RBAC belum ditegakkan) - sesuai rencana.
+  - F5: `school` scope belum bisa menegakkan `school_id` (belum ada kolom).
+- Tidak ada kode, middleware, UI, login, atau database yang diubah.
+- Menunggu keputusan: langkah 2.1 (Service), 2.2 (Gate/Policy), dan perbaikan F1/F2/F2b.
 
 ## Pekerjaan berikutnya
 
