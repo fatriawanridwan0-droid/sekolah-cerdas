@@ -62,6 +62,13 @@ class PolicyTest extends TestCase
         return User::findOrFail($id);
     }
 
+    private function userPolicy(bool $isSuperAdmin = false): UserPolicy
+    {
+        $mock = Mockery::mock(PermissionService::class);
+        $mock->shouldReceive('isSuperAdmin')->andReturn($isSuperAdmin);
+        return new UserPolicy($mock);
+    }
+
     public function test_guru_tidak_dapat_mengakses_kelas_yang_tidak_ditugaskan(): void
     {
         $policy = new ClassPolicy();
@@ -78,7 +85,7 @@ class PolicyTest extends TestCase
         $this->assertTrue($classPolicy->view($this->user($this->student1Id), (object) ['id' => $this->class1Id]));
         $this->assertFalse($classPolicy->view($this->user($this->student1Id), (object) ['id' => $this->class2Id]));
 
-        $userPolicy = new UserPolicy();
+        $userPolicy = $this->userPolicy();
         $this->assertTrue($userPolicy->view($this->user($this->student1Id), $this->user($this->student1Id)));
         $this->assertFalse($userPolicy->view($this->user($this->student1Id), $this->user($this->student2Id)));
     }
@@ -89,7 +96,7 @@ class PolicyTest extends TestCase
         $admin = $this->user($this->adminId);
         $this->assertTrue($classPolicy->view($admin, (object) ['id' => $this->class2Id]));
 
-        $userPolicy = new UserPolicy();
+        $userPolicy = $this->userPolicy();
         $this->assertFalse($userPolicy->toggle($admin, $admin));
         $this->assertTrue($userPolicy->toggle($admin, $this->user($this->teacher2Id)));
     }

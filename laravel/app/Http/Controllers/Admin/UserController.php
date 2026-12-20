@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ResetUserPasswordRequest;
 use App\Http\Requests\Admin\StoreUserRequest;
 use App\Http\Requests\Admin\UpdateUserRequest;
+use App\Models\User;
+use App\Services\Access\PermissionService;
 use App\Support\Audit;
 use App\Support\Csv;
 use Illuminate\Database\QueryException;
@@ -47,7 +49,11 @@ class UserController extends Controller
         $users = $query->select('u.id', 'u.identifier', 'u.full_name', 'u.email', 'u.role', 'u.is_active', 'c.name as class_name')
             ->orderBy('u.role')->orderBy('u.full_name')->orderBy('u.id')
             ->paginate(50)->withQueryString();
-        return view('admin.users.index', compact('users', 'q', 'role', 'status'));
+        $permissions = app(PermissionService::class);
+        $canImpersonate = $permissions->isSuperAdmin($request->user());
+        $superAdminIds = DB::table('user_roles')->join('roles', 'roles.id', '=', 'user_roles.role_id')
+            ->where('roles.code', 'super_admin')->pluck('user_roles.user_id')->map(fn ($v) => (int) $v)->all();
+        return view('admin.users.index', compact('users', 'q', 'role', 'status', 'canImpersonate', 'superAdminIds'));
     }
 
     public function export(Request $request)
@@ -89,10 +95,11 @@ class UserController extends Controller
 
     public function edit($id)
     {
-        $user = DB::table('users')->where('id', (int) $id)->first();
+        $user = User::find((int) $id);
         if (! $user) {
             return redirect('/admin/users')->with('flash', ['type' => 'danger', 'message' => 'Pengguna tidak ditemukan.']);
         }
+        $this->authorize('update', $user);
         $classes = DB::table('classes as c')->join('levels as l', 'l.id', '=', 'c.level_id')
             ->join('academic_years as ay', 'ay.id', '=', 'c.academic_year_id')
             ->where('ay.is_active', 1)->select('c.id', 'c.name', 'l.code as level_code')
@@ -103,11 +110,12 @@ class UserController extends Controller
     public function update(UpdateUserRequest $request, $id)
     {
         $id = (int) $id;
-        $data = $request->validated();
-        $user = DB::table('users')->where('id', $id)->first();
+        $user = User::find($id);
         if (! $user) {
             return redirect('/admin/users')->with('flash', ['type' => 'danger', 'message' => 'Pengguna tidak ditemukan.']);
         }
+        $this->authorize('update', $user);
+        $data = $request->validated();
         $email = $data['email'] ? mb_strtolower($data['email']) : null;
         if ($email && $email !== mb_strtolower((string) $user->email)) {
             $dup = DB::table('users')->whereRaw('LOWER(email) = ?', [$email])->where('id', '<>', $id)->exists();
@@ -140,10 +148,11 @@ class UserController extends Controller
         if ($id === $request->user()->id) {
             return redirect('/admin/users')->with('flash', ['type' => 'warning', 'message' => 'Akun sendiri tidak dapat dinonaktifkan dari menu ini.']);
         }
-        $user = DB::table('users')->where('id', $id)->first();
+        $user = User::find($id);
         if (! $user) {
             return redirect('/admin/users')->with('flash', ['type' => 'danger', 'message' => 'Pengguna tidak ditemukan.']);
         }
+        $this->authorize('toggle', $user);
         $next = $user->is_active ? 0 : 1;
         DB::table('users')->where('id', $id)->update(['is_active' => $next]);
         if (! $next) {
@@ -156,6 +165,14 @@ class UserController extends Controller
     public function resetPassword(ResetUserPasswordRequest $request, $id)
     {
         $id = (int) $id;
+        $target = User::find($id);
+        if (! $target) {
+            return redirect('/admin/users')->with('flash', ['type' => 'danger', 'message' => 'Pengguna tidak ditemukan.']);
+        }
+        if ($target->id === $request->user()->id) {
+            return redirect('/admin/users')->with('flash', ['type' => 'warning', 'message' => 'Untuk akun sendiri gunakan menu Ubah Password, bukan reset dari panel admin.']);
+        }
+        $this->authorize('resetPassword', $target);
         $data = $request->validated();
         if ($data['password'] !== $data['password_confirm']) {
             return redirect('/admin/users')->with('flash', ['type' => 'danger', 'message' => 'Password sementara minimal 10 karakter dan kedua kolom harus sama.']);

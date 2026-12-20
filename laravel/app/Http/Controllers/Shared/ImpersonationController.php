@@ -3,21 +3,25 @@
 namespace App\Http\Controllers\Shared;
 
 use App\Http\Controllers\Controller;
-
 use App\Models\User;
+use App\Services\Access\PermissionService;
 use App\Support\Audit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
 class ImpersonationController extends Controller
 {
-    // Admin (tim IT) dapat masuk sebagai akun lain untuk mendiagnosis bug,
-    // lalu kembali ke akun admin. Setiap perpindahan dicatat di audit log.
+    public function __construct(private readonly PermissionService $permissions)
+    {
+    }
+
+    // Hanya Super Admin yang boleh masuk sebagai akun lain untuk diagnosis.
+    // Setiap perpindahan dicatat di audit log dan identitas admin asli disimpan di sesi.
     public function start(Request $request, $id)
     {
         $admin = $request->user();
-        if ($admin->role !== 'admin') {
-            abort(403);
+        if (! $this->permissions->isSuperAdmin($admin)) {
+            abort(403, 'Hanya Super Admin yang dapat menggunakan fitur ini.');
         }
         if ($request->session()->has('impersonator_id')) {
             return redirect('/admin/users')->with('flash', ['type' => 'warning', 'message' => 'Sedang dalam mode "masuk sebagai". Kembali ke admin terlebih dahulu.']);
@@ -26,8 +30,12 @@ class ImpersonationController extends Controller
         if (! $target || $target->id === $admin->id) {
             return redirect('/admin/users')->with('flash', ['type' => 'danger', 'message' => 'Akun tujuan tidak ditemukan atau tidak aktif.']);
         }
+        if ($this->permissions->isSuperAdmin($target)) {
+            return redirect('/admin/users')->with('flash', ['type' => 'danger', 'message' => 'Akun Super Admin tidak dapat diimpersonasi.']);
+        }
         Audit::log($request, 'admin.impersonation_started', 'user', $target->id, [
-            'adminId' => $admin->id, 'targetIdentifier' => $target->identifier, 'targetRole' => $target->role,
+            'adminId' => $admin->id, 'targetId' => $target->id,
+            'targetIdentifier' => $target->identifier, 'targetRole' => $target->role,
         ], $admin->id);
         $request->session()->put([
             'impersonator_id' => $admin->id,
@@ -61,5 +69,3 @@ class ImpersonationController extends Controller
         return redirect('/admin')->with('flash', ['type' => 'success', 'message' => 'Kembali ke akun admin.']);
     }
 }
-
-
