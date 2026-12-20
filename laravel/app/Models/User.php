@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Notifications\Notifiable;
 
 class User extends Authenticatable
@@ -26,5 +27,23 @@ class User extends Authenticatable
     public function getAuthPassword()
     {
         return $this->password_hash;
+    }
+
+    public function roles(): BelongsToMany
+    {
+        return $this->belongsToMany(Role::class, 'user_roles')
+            ->withPivot(['assigned_by', 'assigned_at', 'expires_at']);
+    }
+
+    public function professions(): BelongsToMany
+    {
+        return $this->belongsToMany(Profession::class, 'user_professions')
+            ->withPivot(['started_at', 'ended_at', 'is_active']);
+    }
+
+    public function accountTypes(): BelongsToMany
+    {
+        return $this->belongsToMany(AccountType::class, 'user_account_types')
+            ->withPivot('is_primary');
     }
 }
