@@ -12,8 +12,8 @@ Diperbarui setiap tahap selesai. Status: `BELUM` / `BERJALAN` / `SELESAI` / `MEN
 | A3' - Database uji | **SELESAI (dibuat kosong)** | `sekolah_cerdas_test` 0 tabel; koneksi utama tidak diubah |
 | A4' - Migration additive | MENUNGGU PERSETUJUAN | Per migration, dijelaskan dulu |
 | FASE 1 - Pengamanan & Pemetaan | **SELESAI** | `docs/PETA_APLIKASI.md` |
-| FASE 2 - Fondasi Arsitektur | MENUNGGU PERSETUJUAN | Pecah route + kelompokkan controller |
-| FASE 3 - Akun & Otorisasi | BELUM | RBAC bertahap |
+| FASE 2 - Fondasi Arsitektur | **SELESAI** | Route per area, controller per area, Form Request; 3 commit |
+| FASE 3 - Akun & Otorisasi | MENUNGGU PERSETUJUAN | RBAC bertahap |
 | FASE 4 - Database | BELUM | Additive migration |
 | FASE 5 - Modul | BELUM | Modul per domain |
 | FASE 6 - Pengujian | BELUM | PHPUnit MySQL test DB |
@@ -43,7 +43,24 @@ Diperbarui setiap tahap selesai. Status: `BELUM` / `BERJALAN` / `SELESAI` / `MEN
 
 ## Pekerjaan berikutnya
 
-1. (FASE 1) Peta aplikasi: controller, view, route, middleware, tabel → `docs/PETA_APLIKASI.md`. **SELESAI**
-2. Inventaris fitur berjalan dan belum selesai. **SELESAI** (bagian 4-5 PETA_APLIKASI)
-3. Menunggu persetujuan: FASE 2 - pecah `routes/web.php` per area dan kelompokkan controller (tanpa mengubah perilaku).
-4. Setelah itu: RBAC kompatibel (FASE 3) dan migration additive (FASE 4).
+1. Menunggu pemeriksaan pemilik proyek atas hasil FASE 2 (lihat di bawah).
+2. Setelah disetujui: FASE 3 - RBAC kompatibel (migration additive roles/permissions/user_roles, Policy, super admin vs admin sekolah).
+3. FASE 4 - database additive bertahap (schools, account types, profiles, `school_id` nullable-backfill).
+4. FASE 6 - PHPUnit aplikasi memakai `sekolah_cerdas_test`.
+
+## FASE 2 - Fondasi Arsitektur (SELESAI, 20/12/2026)
+
+Dikerjakan per grup, dengan pemeriksaan setelah tiap grup:
+
+1. **Grup 1 - routes per area** (`34c4d7a`): `routes/web.php` dipecah menjadi `auth.php`, `admin.php`, `teacher.php`, `student.php`, `shared.php` dan dimuat lewat `bootstrap/app.php` (`then`). `phpunit.xml` diarahkan ke `sekolah_cerdas_test` (MySQL). Test contoh diperbaiki + `DatabaseSafetyTest`.
+2. **Grup 2 - controller per area** (`e823ac4`): 19 controller dipindah ke `Auth/`, `Admin/`, `Teacher/`, `Student/`, `Shared/`; namespace dan import route diperbarui.
+3. **Grup 3 - Form Request** (`187053e`): `StoreUserRequest`, `UpdateUserRequest`, `ResetUserPasswordRequest` untuk `UserController`.
+
+Hasil verifikasi tiap grup:
+- `route:list` tetap **77 route**, method/URI/name identik dengan sebelum refactor.
+- `check-pages`: 25/25; `check-login`: 10/10; `check-admin`: 23/23; `check-auth`: 7/7; `check-pdf`: 6/6; `check-impersonation`: 7/7.
+- `php artisan test`: 3 test lulus di database `sekolah_cerdas_test`.
+
+Masalah yang ditemukan & diperbaiki: PowerShell `Set-Content -Encoding UTF8` menambah BOM dan salah escape backslash pada namespace; BOM dibersihkan dan namespace diperbaiki sebelum commit.
+
+Catatan: skrip paritas membuat artefak uji (akun/daftar induk/sesi/audit) di database utama, sama seperti kebijakan sebelumnya. Artefak tidak dihapus tanpa persetujuan.
