@@ -8,11 +8,11 @@ Diperbarui setiap tahap selesai. Status: `BELUM` / `BERJALAN` / `SELESAI` / `MEN
 |---|---|---|
 | FASE 0 - Project Audit | **SELESAI** | Audit read-only; `docs/AUDIT_FASE0.md` (tidak diubah) |
 | A1 - Git | **SELESAI** | Repo Git `main`, commit awal `6da4bb0` |
-| A2 - Frontend | MENUNGGU KEPUTUSAN | Evaluasi selesai: `docs/EVALUASI_FRONTEND.md` |
-| A3' - Database uji | MENUNGGU PERSETUJUAN | Rencana di `docs/RENCANA_IMPLEMENTASI.md` |
+| A2 - Frontend | **DIPUTUSKAN: C (hybrid)** | Blade tetap; Vue hanya bila perlu. Evaluasi: `docs/EVALUASI_FRONTEND.md` |
+| A3' - Database uji | **SELESAI (dibuat kosong)** | `sekolah_cerdas_test` 0 tabel; koneksi utama tidak diubah |
 | A4' - Migration additive | MENUNGGU PERSETUJUAN | Per migration, dijelaskan dulu |
-| FASE 1 - Pengamanan & Pemetaan | BERJALAN (sebagian) | Git selesai; peta aplikasi berikutnya |
-| FASE 2 - Fondasi Arsitektur | BELUM | Menunggu peta aplikasi |
+| FASE 1 - Pengamanan & Pemetaan | **SELESAI** | `docs/PETA_APLIKASI.md` |
+| FASE 2 - Fondasi Arsitektur | MENUNGGU PERSETUJUAN | Pecah route + kelompokkan controller |
 | FASE 3 - Akun & Otorisasi | BELUM | RBAC bertahap |
 | FASE 4 - Database | BELUM | Additive migration |
 | FASE 5 - Modul | BELUM | Modul per domain |
@@ -43,7 +43,7 @@ Diperbarui setiap tahap selesai. Status: `BELUM` / `BERJALAN` / `SELESAI` / `MEN
 
 ## Pekerjaan berikutnya
 
-1. (FASE 1) Peta aplikasi: controller, view, route, middleware, tabel → `docs/PETA_APLIKASI.md`.
-2. Inventaris fitur berjalan dan belum selesai.
-3. Setelah disetujui: ekstraksi modul Core (FASE 2) tanpa mengubah perilaku.
+1. (FASE 1) Peta aplikasi: controller, view, route, middleware, tabel → `docs/PETA_APLIKASI.md`. **SELESAI**
+2. Inventaris fitur berjalan dan belum selesai. **SELESAI** (bagian 4-5 PETA_APLIKASI)
+3. Menunggu persetujuan: FASE 2 - pecah `routes/web.php` per area dan kelompokkan controller (tanpa mengubah perilaku).
 4. Setelah itu: RBAC kompatibel (FASE 3) dan migration additive (FASE 4).
