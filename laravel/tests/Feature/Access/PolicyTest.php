@@ -11,6 +11,7 @@ use App\Policies\GradePolicy;
 use App\Policies\SchoolPolicy;
 use App\Policies\UserPolicy;
 use App\Services\Access\PermissionService;
+use App\Support\FileOwner;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Mockery;
@@ -69,6 +70,14 @@ class PolicyTest extends TestCase
         return new UserPolicy($mock);
     }
 
+    private function filePolicy(int $adminId): FilePolicy
+    {
+        $mock = Mockery::mock(PermissionService::class);
+        $mock->shouldReceive('isSuperAdmin')->andReturnUsing(fn (User $u) => (int) $u->id === $adminId);
+        $mock->shouldReceive('isAdminSekolah')->andReturn(false);
+        return new FilePolicy($mock);
+    }
+
     public function test_guru_tidak_dapat_mengakses_kelas_yang_tidak_ditugaskan(): void
     {
         $policy = new ClassPolicy();
@@ -118,8 +127,8 @@ class PolicyTest extends TestCase
         $this->assertFalse($gradePolicy->manage($teacher1, $gradeOther));
         $this->assertTrue($gradePolicy->manage($admin, $gradeOther));
 
-        $filePolicy = new FilePolicy();
-        $file = (object) ['student_id' => $this->student1Id, 'teacher_id' => $this->teacher1Id];
+        $filePolicy = $this->filePolicy($this->adminId);
+        $file = new FileOwner($this->student1Id, $this->teacher1Id);
         $this->assertTrue($filePolicy->download($student1, $file));
         $this->assertFalse($filePolicy->download($student2, $file));
         $this->assertTrue($filePolicy->download($teacher1, $file));

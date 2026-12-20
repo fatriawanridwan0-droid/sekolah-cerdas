@@ -3,19 +3,26 @@
 namespace App\Policies;
 
 use App\Models\User;
+use App\Services\Access\PermissionService;
+use App\Support\FileOwner;
 
 class FilePolicy
 {
-    public function download(User $user, object $file): bool
+    public function __construct(private readonly PermissionService $permissions)
     {
-        if ($user->role === 'admin') {
+    }
+
+    public function download(User $user, FileOwner $file): bool
+    {
+        // Super Admin: seluruh data. Admin Sekolah: seluruh modul operasional sekolah.
+        if ($this->permissions->isSuperAdmin($user) || $this->permissions->isAdminSekolah($user)) {
             return true;
         }
         if ($user->role === 'student') {
-            return (int) ($file->student_id ?? 0) === (int) $user->id;
+            return $file->studentId !== null && $file->studentId === (int) $user->id;
         }
         if ($user->role === 'teacher') {
-            return (int) ($file->teacher_id ?? 0) === (int) $user->id;
+            return $file->teacherId !== null && $file->teacherId === (int) $user->id;
         }
         return false;
     }

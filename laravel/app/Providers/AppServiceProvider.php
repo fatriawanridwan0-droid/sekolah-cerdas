@@ -3,7 +3,9 @@
 namespace App\Providers;
 
 use App\Models\User;
+use App\Policies\FilePolicy;
 use App\Services\Access\PermissionService;
+use App\Support\FileOwner;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -48,5 +50,8 @@ class AppServiceProvider extends ServiceProvider
         foreach (['admin.access', 'teacher.access', 'student.access'] as $ability) {
             Gate::define($ability, fn (User $user) => app(PermissionService::class)->allows($user, $ability));
         }
+
+        // Resource otorisasi non-model: didaftarkan eksplisit.
+        Gate::policy(FileOwner::class, FilePolicy::class);
     }
 }
