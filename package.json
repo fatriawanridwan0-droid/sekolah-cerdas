@@ -1,0 +1,35 @@
+{
+  "name": "sekolah-cerdas",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sistem informasi sekolah multi-jenjang. Aplikasi web utama: Laravel di folder laravel/. Utilitas database Node ada di scripts/.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "db:init": "node scripts/init-db.js",
+    "db:seed": "node scripts/seed.js",
+    "db:seed-demo": "node scripts/seed-demo-1000.js",
+    "db:cleanup-uji": "node scripts/cleanup-uji-artifacts.js",
+    "db:backup": "node scripts/backup-db.js",
+    "db:migrate:submission-versions": "node scripts/migrate-submission-versions.js",
+    "verify:functions": "node scripts/verify-all-functions.js",
+    "verify:security": "node scripts/verify-security-fixes.js",
+    "check:scripts": "node --check scripts/init-db.js && node --check scripts/seed.js && node --check scripts/seed-demo-1000.js && node --check scripts/cleanup-uji-artifacts.js && node --check scripts/backup-db.js && node --check scripts/migrate-submission-versions.js && node --check scripts/verify-all-functions.js && node --check scripts/verify-security-fixes.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.2",
+    "dotenv": "^17.2.3",
+    "ejs": "^3.1.10",
+    "express": "^5.3.0",
+    "express-mysql-session": "^3.0.3",
+    "express-rate-limit": "^8.2.1",
+    "express-session": "^1.18.2",
+    "helmet": "^8.1.0",
+    "mysql2": "^3.15.3",
+    "multer": "^2.0.2",
+    "nodemailer": "^7.0.10",
+    "zod": "^4.1.12"
+  }
+}

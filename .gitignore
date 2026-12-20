@@ -1,0 +1,36 @@
+# Kredensial & konfigurasi lokal
+.env
+.env.*
+!.env.example
+
+# Dependensi & tool lokal
+node_modules/
+laravel/vendor/
+laravel/node_modules/
+laravel-tools/composer-home/
+laravel-tools/composer-cache/
+laravel-tools/composer.phar
+laravel-tools/git/
+laravel-tools/ui-preview/
+
+# Build frontend
+laravel/public/build/
+laravel/public/hot
+
+# Runtime, unggahan, dan data pribadi
+storage/uploads/*
+!storage/uploads/.gitkeep
+laravel/storage/app/
+laravel/storage/framework/cache/
+laravel/storage/framework/sessions/
+laravel/storage/framework/views/
+laravel/storage/logs/
+laravel/bootstrap/cache/*.php
+backups/
+docs/*.pdf
+
+# Backup lokal & artefak
+*.bak-*
+*.log
+.DS_Store
+Thumbs.db
