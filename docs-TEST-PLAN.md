@@ -1,5 +1,9 @@
 # Rencana Uji Penerimaan (UAT)
 
+> Catatan (20/12/2026): standar pengujian resmi ada di `docs/STANDAR_PENGUJIAN.md`.
+> Daftar skenario di bawah tetap dipakai, tetapi bukti utama harus melalui **UI (browser)**, bukan command/HTTP buatan.
+> Database utama `sekolah_cerdas` adalah pusat pengembangan; data uji tidak dihapus otomatis.
+
 ## Admin
 1. Login sebagai ADMIN001.
 2. Tambah tahun ajaran uji, aktifkan sesuai prosedur.

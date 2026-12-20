@@ -153,6 +153,15 @@ Usulan (menunggu persetujuan):
 | Frontend rewrite | 38 halaman rusak | Tunggu evaluasi; hybrid bertahap |
 | Tanpa version control sebelumnya | Tidak bisa rollback | Git sudah aktif |
 
+## Standar Pengujian
+
+Standar resmi: `docs/STANDAR_PENGUJIAN.md`.
+- **UI-first**: bukti utama dari browser (login, menu, tombol, formulir, simpan/edit/hapus, reload, error handling).
+- Database utama `sekolah_cerdas` adalah pusat pengembangan; data dummy berpenanda dipertahankan, tidak dibersihkan tanpa persetujuan.
+- `sekolah_cerdas_test` hanya untuk PHPUnit/uji otomatis, bukan pengganti uji alur pengguna.
+- Command/HTTP request buatan hanya bukti pendukung dan harus dijelaskan alasannya.
+- Setiap fitur diperiksa: UI, tombol, validasi, backend, database, reload, error.
+
 ## Pelacakan
 
 Semua progres dicatat di `docs/IMPLEMENTATION_PROGRESS.md` dan di-commit ke Git setiap tahap selesai.

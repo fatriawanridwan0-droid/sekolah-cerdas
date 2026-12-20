@@ -41,6 +41,16 @@ Diperbarui setiap tahap selesai. Status: `BELUM` / `BERJALAN` / `SELESAI` / `MEN
 - V1 tetap proyek utama dan database aktif.
 - Refactor, preserve, improve - bukan rewrite.
 
+## Kebijakan pengujian (revisi 20/12/2026)
+
+- Database utama `sekolah_cerdas` adalah **pusat pengembangan**: data hasil pengembangan, percobaan fitur, data dummy, dan hasil uji UI yang berguna tetap disimpan.
+- **Tidak ada cleanup database utama** sampai ada persetujuan eksplisit.
+- Pengujian mengutamakan **UI (browser)**: login lewat halaman, menu, tombol, formulir, simpan/edit/hapus, lalu cek tampilan + database.
+- Uji command/HTTP buatan hanya bukti pendukung dan harus dijelaskan alasannya.
+- Data uji diberi penanda `UJI-*` / `[UJI-*]` dan tidak dihapus otomatis.
+- `sekolah_cerdas_test` hanya untuk PHPUnit/uji otomatis (skema tanpa data pribadi), bukan pengganti uji alur pengguna.
+- Standar lengkap: `docs/STANDAR_PENGUJIAN.md`.
+
 ## Pekerjaan berikutnya
 
 1. Menunggu pemeriksaan pemilik proyek atas hasil FASE 2 (lihat di bawah).
