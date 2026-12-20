@@ -1,4 +1,4 @@
-import crypto from 'node:crypto';
+﻿import crypto from 'node:crypto';
 import dotenv from 'dotenv';
 import mysql from 'mysql2/promise';
 
@@ -11,7 +11,7 @@ const record = (name, ok, detail = '') => results.push({ name, ok, detail });
 
 const db = await mysql.createConnection({
   host: env.DB_HOST || '127.0.0.1', port: Number(env.DB_PORT || 3306), user: env.DB_USER || 'root',
-  password: env.DB_PASSWORD || '', database: 'sekolah_cerdas_laravel', allowPublicKeyRetrieval: true, dateStrings: true,
+  password: env.DB_PASSWORD || '', database: 'sekolah_cerdas', allowPublicKeyRetrieval: true, dateStrings: true,
 });
 const dbAll = async (sql, params = []) => (await db.query(sql, params))[0];
 const dbOne = async (sql, params = []) => (await dbAll(sql, params))[0] || null;
@@ -67,6 +67,13 @@ const registerPost = await raw('/register', { method: 'POST', form: {
   class_id: String(classRow.id), email: registryEmail, password: studentPassword, password_confirm: studentPassword,
 } });
 const created = await dbOne('SELECT id FROM users WHERE identifier=?', [registryNumber]);
+if (!created) {
+  const afterRegister = await follow('/register');
+  console.log(`FAIL | Aktivasi siswa membuat akun | HTTP ${registerPost.status} flash="${flashText(afterRegister.text)}"`);
+  console.log('RESULT total=1 pass=0 fail=1');
+  await db.end();
+  process.exit(1);
+}
 const claimed = await dbOne('SELECT is_claimed, claimed_user_id FROM student_registry WHERE student_number=?', [registryNumber]);
 record('Aktivasi siswa membuat akun', registerPost.status === 302 && Boolean(created) && Number(claimed.is_claimed) === 1,
   `HTTP ${registerPost.status} claimed=${claimed?.is_claimed}`);
@@ -99,3 +106,4 @@ const pass = results.filter(r => r.ok).length;
 for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'} | ${r.name} | ${r.detail}`);
 console.log(`RESULT total=${results.length} pass=${pass} fail=${results.length - pass}`);
 process.exitCode = pass === results.length ? 0 : 1;
+
