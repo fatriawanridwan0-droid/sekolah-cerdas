@@ -76,6 +76,15 @@ const csv = await follow('/admin/users/export?role=teacher&q=GURU001');
 record('Ekspor CSV pengguna sesuai filter', csv.status === 200 && csv.contentType.includes('text/csv') && csv.text.includes('GURU001') && !csv.text.includes('SD001'),
   `HTTP ${csv.status} type=${csv.contentType}`);
 
+// Validasi Form Request (tidak membuat data: password kosong harus ditolak)
+const invalidId = `UJI-VALID-${Date.now().toString(36).toUpperCase().slice(-5)}`;
+const invalidFormPage = await follow('/admin/users');
+const invalidPost = await raw('/admin/users', { method: 'POST', form: { _token: token(invalidFormPage.text), identifier: invalidId, full_name: 'Validasi Uji', role: 'teacher' } });
+const invalidSearch = await follow(`/admin/users?q=${invalidId}`);
+record('Validasi Form Request menolak akun tanpa password',
+  invalidPost.status === 302 && invalidSearch.text.includes('Tidak ada pengguna yang cocok'),
+  `HTTP ${invalidPost.status}`);
+
 // CRUD mata pelajaran
 const subjectCode = `LRV${Date.now().toString(36).toUpperCase().slice(-5)}`;
 let page = await follow('/admin/subjects');

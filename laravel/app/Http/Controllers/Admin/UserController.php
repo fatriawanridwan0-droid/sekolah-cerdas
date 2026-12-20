@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-
+use App\Http\Requests\Admin\ResetUserPasswordRequest;
+use App\Http\Requests\Admin\StoreUserRequest;
+use App\Http\Requests\Admin\UpdateUserRequest;
 use App\Support\Audit;
 use App\Support\Csv;
 use Illuminate\Database\QueryException;
@@ -58,15 +60,9 @@ class UserController extends Controller
         return Csv::response('pengguna.csv', ['Nomor Induk', 'Nama', 'Email', 'Role', 'Kelas', 'Status'], $rows);
     }
 
-    public function store(Request $request)
+    public function store(StoreUserRequest $request)
     {
-        $data = $request->validate([
-            'identifier' => ['required', 'string', 'min:3', 'max:40'],
-            'full_name' => ['required', 'string', 'min:3', 'max:150'],
-            'email' => ['nullable', 'email', 'max:190'],
-            'role' => ['required', 'in:admin,teacher'],
-            'password' => ['required', 'string', 'min:10', 'max:100'],
-        ]);
+        $data = $request->validated();
         $email = $data['email'] ? mb_strtolower($data['email']) : null;
         if ($email && DB::table('users')->whereRaw('LOWER(email) = ?', [$email])->exists()) {
             return redirect('/admin/users')->with('flash', ['type' => 'warning', 'message' => 'Email tersebut sudah dipakai akun lain.']);
@@ -104,14 +100,10 @@ class UserController extends Controller
         return view('admin.users.edit', compact('user', 'classes'));
     }
 
-    public function update(Request $request, $id)
+    public function update(UpdateUserRequest $request, $id)
     {
         $id = (int) $id;
-        $data = $request->validate([
-            'full_name' => ['required', 'string', 'min:3', 'max:150'],
-            'email' => ['nullable', 'email', 'max:190'],
-            'class_id' => ['nullable', 'integer', 'min:1'],
-        ]);
+        $data = $request->validated();
         $user = DB::table('users')->where('id', $id)->first();
         if (! $user) {
             return redirect('/admin/users')->with('flash', ['type' => 'danger', 'message' => 'Pengguna tidak ditemukan.']);
@@ -161,13 +153,10 @@ class UserController extends Controller
         return redirect('/admin/users')->with('flash', ['type' => 'success', 'message' => $next ? 'Pengguna diaktifkan kembali.' : 'Pengguna dinonaktifkan dan semua sesinya dihentikan.']);
     }
 
-    public function resetPassword(Request $request, $id)
+    public function resetPassword(ResetUserPasswordRequest $request, $id)
     {
         $id = (int) $id;
-        $data = $request->validate([
-            'password' => ['required', 'string', 'min:10', 'max:100'],
-            'password_confirm' => ['required', 'string', 'min:10', 'max:100'],
-        ]);
+        $data = $request->validated();
         if ($data['password'] !== $data['password_confirm']) {
             return redirect('/admin/users')->with('flash', ['type' => 'danger', 'message' => 'Password sementara minimal 10 karakter dan kedua kolom harus sama.']);
         }
