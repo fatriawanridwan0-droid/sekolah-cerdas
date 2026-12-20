@@ -13,7 +13,7 @@ Diperbarui setiap tahap selesai. Status: `BELUM` / `BERJALAN` / `SELESAI` / `MEN
 | A4' - Migration additive | MENUNGGU PERSETUJUAN | Per migration, dijelaskan dulu |
 | FASE 1 - Pengamanan & Pemetaan | **SELESAI** | `docs/PETA_APLIKASI.md` |
 | FASE 2 - Fondasi Arsitektur | **SELESAI** | Route per area, controller per area, Form Request; 3 commit |
-| FASE 3 - Akun & Otorisasi | MENUNGGU PERSETUJUAN | RBAC bertahap |
+| FASE 3 - Akun & Otorisasi | BERJALAN (rancangan selesai) | Rancangan: `docs/FASE3_RANCANGAN_OTORISASI.md`; menunggu 6 keputusan |
 | FASE 4 - Database | BELUM | Additive migration |
 | FASE 5 - Modul | BELUM | Modul per domain |
 | FASE 6 - Pengujian | BELUM | PHPUnit MySQL test DB |
@@ -50,6 +50,13 @@ Diperbarui setiap tahap selesai. Status: `BELUM` / `BERJALAN` / `SELESAI` / `MEN
 - Data uji diberi penanda `UJI-*` / `[UJI-*]` dan tidak dihapus otomatis.
 - `sekolah_cerdas_test` hanya untuk PHPUnit/uji otomatis (skema tanpa data pribadi), bukan pengganti uji alur pengguna.
 - Standar lengkap: `docs/STANDAR_PENGUJIAN.md`.
+
+## FASE 3 - Akun & Otorisasi (rancangan selesai, menunggu persetujuan)
+
+- Audit read-only: `users.role` enum (admin/teacher/student), 2 admin, 16 guru, 1.015 siswa, middleware `EnsureRole`, impersonation admin; tidak ada tabel role/permission.
+- Rancangan lengkap di `docs/FASE3_RANCANGAN_OTORISASI.md`: Account Type, Role, Profession, Permission, Data Scope, matriks akses, usulan 8 tabel baru (aditif), migrasi kompatibel, rencana implementasi, dan rencana uji UI.
+- Tidak ada database, akun, atau login yang diubah pada tahap ini.
+- Menunggu keputusan: akun super admin pertama, daftar role, profesi awal, data scope, izin A4' batch 1, dan cakupan UI kelola role.
 
 ## Pekerjaan berikutnya
 
