@@ -13,7 +13,7 @@ Diperbarui setiap tahap selesai. Status: `BELUM` / `BERJALAN` / `SELESAI` / `MEN
 | A4' - Migration additive | MENUNGGU PERSETUJUAN | Per migration, dijelaskan dulu |
 | FASE 1 - Pengamanan & Pemetaan | **SELESAI** | `docs/PETA_APLIKASI.md` |
 | FASE 2 - Fondasi Arsitektur | **SELESAI** | Route per area, controller per area, Form Request; 3 commit |
-| FASE 3 - Akun & Otorisasi | BERJALAN (rancangan selesai) | Rancangan: `docs/FASE3_RANCANGAN_OTORISASI.md`; menunggu 6 keputusan |
+| FASE 3 - Akun & Otorisasi | BERJALAN (batch 1 selesai) | 8 tabel aditif + seeder terverifikasi; menunggu persetujuan berikutnya |
 | FASE 4 - Database | BELUM | Additive migration |
 | FASE 5 - Modul | BELUM | Modul per domain |
 | FASE 6 - Pengujian | BELUM | PHPUnit MySQL test DB |
@@ -61,6 +61,24 @@ Diperbarui setiap tahap selesai. Status: `BELUM` / `BERJALAN` / `SELESAI` / `MEN
   - 42 akun perlu diverifikasi: 30 tanpa `created_by`, 12 guru tanpa penugasan mengajar.
   - Kandidat Super Admin dari UI: `ADMIN001` (id 1) atau `admin` (id 15) - rekomendasi `ADMIN001` = super_admin, `admin` = admin_sekolah, menunggu konfirmasi.
 - Tidak ada database, akun, login, atau middleware yang diubah pada tahap ini.
+
+## FASE 3 - Implementasi batch 1 (SELESAI, 20/12/2026)
+
+Persetujuan A4' diberikan. Yang dijalankan:
+
+- **8 migration aditif** di `database/migrations/fase3/` (account_types, professions, roles, permissions, user_account_types, user_professions, role_permissions, user_roles). Tidak ada tabel lama diubah.
+- **Seeder** `Fase3AuthSeeder` dijalankan 2x (idempoten): 4 account types, 12 profesi, 14 role, 6 permission, 13 role-permission, 1.033 user_account_types, 1.033 user_professions, 1.037 user_roles.
+- **Pemetaan akun:** `ADMIN001` → `super_admin`; `admin` → `admin_sekolah`; 16 guru → `guru` (4 wali kelas juga `wali_kelas`); 1.015 siswa → `siswa`.
+- **Verifikasi:**
+  - 1.033 akun lama utuh, 1.033 identifier unik, distribusi role lama tetap (2 admin / 16 guru / 1.015 siswa).
+  - Checksum **22 tabel lama identik** dengan sebelum migration (0 berubah).
+  - Total tabel sekarang 31 = 22 lama + 8 baru + `migrations`.
+  - 9 foreign key pada 8 tabel baru.
+  - Login lama tetap 10/10 (pemeriksaan pendukung; UI tidak diubah).
+- **Rollback:** `php artisan migrate:rollback --path=database/migrations/fase3 --force` (menghapus 8 tabel baru; data lama tidak tersentuh).
+- **Catatan:** `migrations` dibuat Laravel. Migration bawaan di `database/migrations` **jangan dijalankan** karena akan bentrok dengan skema lama.
+
+Belum dikerjakan (menunggu persetujuan baru): Service, Data Scope, Gate/Policy, UI Role/Permission, perubahan login/middleware.
 
 ## Pekerjaan berikutnya
 
