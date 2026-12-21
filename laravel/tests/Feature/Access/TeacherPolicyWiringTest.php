@@ -50,8 +50,9 @@ class TeacherPolicyWiringTest extends TestCase
         ]);
 
         $mock = Mockery::mock(PermissionService::class);
-        $mock->shouldReceive('isRegistered')->andReturnUsing(fn (string $a) => $a === 'teacher.access');
-        $mock->shouldReceive('allows')->andReturnUsing(fn (User $u, string $a) => $a === 'teacher.access');
+        $allowed = ['teacher.access', 'attendance.view', 'attendance.create', 'attendance.update', 'attendance.delete'];
+        $mock->shouldReceive('isRegistered')->andReturnUsing(fn (string $a) => in_array($a, $allowed, true));
+        $mock->shouldReceive('allows')->andReturnUsing(fn (User $u, string $a) => in_array($a, $allowed, true));
         $mock->shouldReceive('isSuperAdmin')->andReturn(false);
         $mock->shouldReceive('isSuperOnly')->andReturn(false);
         $this->app->instance(PermissionService::class, $mock);

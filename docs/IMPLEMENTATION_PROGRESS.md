@@ -103,6 +103,17 @@ Belum dikerjakan (menunggu persetujuan baru): Service, Data Scope, Gate/Policy, 
 - Commit: `9b34ba9`.
 - Catatan: uji interaksi UI di browser belum dapat dilakukan pada sesi ini karena tool browser tidak tersedia; UI diverifikasi lewat HTML hasil render dan skrip HTTP.
 
+## FASE 3 - Izin per fitur di route guru & siswa (21/12/2026)
+
+- Route guru dan siswa tidak lagi hanya memakai gerbang modul (`teacher.access` / `student.access`); setiap route kini punya izin fiturnya sendiri dari registri 62 permission. `role:` legacy dan gerbang modul tetap berdampingan selama transisi.
+- Middleware `permission:` menerima beberapa izin dipisah koma = cukup salah satu (`attendance.create,attendance.update`, `grades.create,grades.update`).
+- Peta izin route:
+  - Guru: `/teacher` -> `teacher.access`; `GET /teacher/attendance/{classId}` -> `attendance.view`; `POST /teacher/attendance/{classId}` -> `attendance.create,attendance.update`; `POST /teacher/attendance/{classId}/delete` -> `attendance.delete`; `GET /teacher/assignments` -> `assignments.view`; `POST /teacher/assignments` -> `assignments.create`; `POST /teacher/assignments/{id}/delete` -> `assignments.delete`; `GET /teacher/gradebook` -> `grades.view`; `POST /teacher/gradebook` -> `grades.create,grades.update`; `GET /teacher/submissions` dan `POST /teacher/submissions/{id}/grade` -> `submissions.grade`.
+  - Siswa: `/student` -> `student.access`; `GET /student/assignments` dan `GET /student/assignments/{id}/history` -> `assignments.view`; `POST /student/assignments/{id}/submit` -> `assignments.submit`; `GET /student/grades` -> `grades.view`; `GET /student/report` dan `GET /student/report/print` -> `report_cards.view`; `GET /student/report/pdf` -> `report_cards.export_pdf`.
+- Tes baru `tests/Feature/Access/TeacherStudentRoutePermissionTest.php` (6 tes) dan mock `TeacherPolicyWiringTest` disesuaikan ke izin per fitur.
+- Hasil uji di lingkungan uji (PHP 8.4 + MariaDB 11.4, skema `database/schema.sql` + migrasi fase3): **PHPUnit 71 lulus (206 assertion)**.
+- Catatan: uji dijalankan di MariaDB, bukan MySQL 8 produksi; belum diuji di MySQL 8.
+
 ## Pekerjaan berikutnya
 
 1. Menunggu pemeriksaan pemilik proyek atas hasil FASE 2 (lihat di bawah).

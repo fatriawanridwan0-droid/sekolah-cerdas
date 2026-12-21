@@ -65,10 +65,12 @@ Urutan pemeriksaan yang ditetapkan:
 ```text
 1. Authentication (auth middleware)
 2. Route middleware modul (admin.access / teacher.access / student.access)
-3. Gate::before  -> HANYA untuk permission code yang terdaftar
-4. Policy method (jika ada)
-5. Gate closure (jika ada)
-6. Default: DENY
+3. Route middleware izin per fitur (mis. attendance.view, assignments.create, report_cards.export_pdf;
+   boleh lebih dari satu izin dipisah koma = cukup salah satu, mis. attendance.create,attendance.update)
+4. Gate::before  -> HANYA untuk permission code yang terdaftar
+5. Policy method (jika ada)
+6. Gate closure (jika ada)
+7. Default: DENY
 ```
 
 Prinsip Super Admin (sesuai keputusan arsitektur awal):
