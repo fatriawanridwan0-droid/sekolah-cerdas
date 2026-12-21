@@ -114,6 +114,25 @@ Belum dikerjakan (menunggu persetujuan baru): Service, Data Scope, Gate/Policy, 
 - Hasil uji di lingkungan uji (PHP 8.4 + MariaDB 11.4, skema `database/schema.sql` + migrasi fase3): **PHPUnit 71 lulus (206 assertion)**.
 - Catatan: uji dijalankan di MariaDB, bukan MySQL 8 produksi; belum diuji di MySQL 8.
 
+## FASE 3 - Role terbatas untuk pembatasan per pengguna (21/12/2026)
+
+- Menambah 5 role terbatas baru lewat seeder `Fase3LimitedRolesSeeder` (idempoten). **Role bawaan tidak ditambah izin otomatis**; role lama (guru, wali_kelas, guru_bk, siswa) tidak disentuh.
+- Seeder hanya membuat role bila belum ada. Izin awal diberikan sekali saat role dibuat; sesudah itu diatur **manual** oleh Super Admin lewat `/admin/roles` → Edit. Menjalankan ulang seeder tidak menimpa perubahan manual.
+- Penugasan role ke pengguna tetap **manual per pengguna** lewat `/admin/users/{id}/edit` (hanya Super Admin, izin `system.roles.manage`).
+- Daftar role terbatas dan izin awalnya:
+
+| Role | Nama | data_scope | Izin awal |
+|---|---|---|---|
+| `guru_absensi` | Guru Absensi | assigned | `teacher.access`, `attendance.view`, `attendance.create`, `attendance.update` |
+| `guru_tugas` | Guru Tugas | assigned | `teacher.access`, `assignments.view/create/update/delete`, `submissions.grade` |
+| `guru_nilai` | Guru Nilai | assigned | `teacher.access`, `grades.view/create/update` |
+| `siswa_tugas` | Siswa Tugas | own | `student.access`, `assignments.view`, `assignments.submit` |
+| `siswa_rapor` | Siswa Rapor | own | `student.access`, `grades.view`, `report_cards.view`, `report_cards.export_pdf` |
+
+- Cara pasang: `php artisan db:seed --class=Fase3LimitedRolesSeeder --force` (setelah `Fase3PermissionMatrixSeeder`), lalu atur centang izin di `/admin/roles` dan tetapkan role ke pengguna di `/admin/users/{id}/edit`.
+- Tes baru `tests/Feature/Access/LimitedRolesTest.php` (6 tes): seeder tidak menambah izin ke role bawaan, perubahan manual tidak ditimpa saat seeder dijalankan ulang, guru_absensi/guru_tugas/guru_nilai terpisah aksesnya, siswa_tugas/siswa_rapor terpisah aksesnya, Super Admin bisa mengubah izin role terbatas lewat `/admin/roles/{id}/edit`.
+- Hasil uji di lingkungan uji (PHP 8.4 + MariaDB 11.4): **PHPUnit 77 lulus (239 assertion)**.
+
 ## Pekerjaan berikutnya
 
 1. Menunggu pemeriksaan pemilik proyek atas hasil FASE 2 (lihat di bawah).
