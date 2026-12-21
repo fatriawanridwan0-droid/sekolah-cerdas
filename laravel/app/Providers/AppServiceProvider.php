@@ -29,19 +29,14 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinutes(15, $limit > 0 ? $limit : 20)->by($request->ip());
         });
 
-        // Ability resmi (registri permission): Super Admin selalu, Admin Sekolah bila operasional.
-        // Ability non-registri (method Policy): hanya Super Admin, dan hanya bila method Policy benar-benar ada.
+        // Ability resmi (registri permission): keputusan sepenuhnya dari PermissionService
+        // (Super Admin selalu, Admin Sekolah operasional, role lain sesuai permission).
+        // Ability non-registri (method Policy): hanya Super Admin, dan hanya bila method Policy ada.
         Gate::before(function (User $user, string $ability, array $arguments = []) {
             $permissions = app(PermissionService::class);
             try {
                 if ($permissions->isRegistered($ability)) {
-                    if ($permissions->isSuperAdmin($user)) {
-                        return true;
-                    }
-                    if ($permissions->isAdminSekolah($user) && ! $permissions->isSuperOnly($ability)) {
-                        return true;
-                    }
-                    return null;
+                    return $permissions->allows($user, $ability);
                 }
                 if ($permissions->isSuperAdmin($user) && $this->policyMethodExists($ability, $arguments)) {
                     return true;
@@ -51,10 +46,6 @@ class AppServiceProvider extends ServiceProvider
             }
             return null;
         });
-
-        foreach (['admin.access', 'teacher.access', 'student.access'] as $ability) {
-            Gate::define($ability, fn (User $user) => app(PermissionService::class)->allows($user, $ability));
-        }
 
         // Resource otorisasi non-model: didaftarkan eksplisit.
         Gate::policy(FileOwner::class, FilePolicy::class);

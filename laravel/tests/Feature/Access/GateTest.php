@@ -24,7 +24,15 @@ class GateTest extends TestCase
         $mock->shouldReceive('isAdminSekolah')->andReturn($admin);
         $mock->shouldReceive('isRegistered')->andReturnUsing(fn (string $ability) => in_array($ability, $registered, true));
         $mock->shouldReceive('isSuperOnly')->andReturnUsing(fn (string $ability) => in_array($ability, $superOnly, true));
-        $mock->shouldReceive('allows')->andReturnUsing(fn (User $user, string $ability) => in_array($ability, $allowed, true));
+        $mock->shouldReceive('allows')->andReturnUsing(function (User $user, string $ability) use ($super, $admin, $superOnly, $allowed) {
+            if ($super) {
+                return true;
+            }
+            if ($admin) {
+                return ! in_array($ability, $superOnly, true);
+            }
+            return in_array($ability, $allowed, true);
+        });
         $this->app->instance(PermissionService::class, $mock);
     }
 

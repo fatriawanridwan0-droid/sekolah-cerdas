@@ -21,6 +21,12 @@
     @if (auth()->user()->role === 'admin')
       <a class="nav-link {{ request()->is('admin') ? 'active' : '' }}" href="/admin"><span>Dashboard</span></a>
       <a class="nav-link {{ request()->is('admin/users*') ? 'active' : '' }}" href="/admin/users"><span>Pengguna</span></a>
+      @can('system.roles.manage')
+        <a class="nav-link {{ request()->is('admin/roles*') ? 'active' : '' }}" href="/admin/roles"><span>Role &amp; Permission</span></a>
+      @endcan
+      @can('system.professions.manage')
+        <a class="nav-link {{ request()->is('admin/professions*') ? 'active' : '' }}" href="/admin/professions"><span>Profesi</span></a>
+      @endcan
       <a class="nav-link {{ request()->is('admin/roster*') ? 'active' : '' }}" href="/admin/roster"><span>Daftar Induk Siswa</span></a>
       <a class="nav-link {{ request()->is('admin/classes*') ? 'active' : '' }}" href="/admin/classes"><span>Kelas &amp; Jenjang</span></a>
       <a class="nav-link {{ request()->is('admin/subjects*') ? 'active' : '' }}" href="/admin/subjects"><span>Mata Pelajaran</span></a>

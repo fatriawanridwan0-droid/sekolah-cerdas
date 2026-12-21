@@ -4,8 +4,10 @@ use App\Http\Controllers\Admin\AcademicYearController;
 use App\Http\Controllers\Admin\AdminController;
 use App\Http\Controllers\Admin\AnnouncementController;
 use App\Http\Controllers\Admin\PromotionController;
+use App\Http\Controllers\Admin\ProfessionController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\RosterController;
+use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\SchoolClassController;
 use App\Http\Controllers\Admin\SubjectController;
 use App\Http\Controllers\Admin\TeachingAssignmentController;
@@ -13,7 +15,7 @@ use App\Http\Controllers\Admin\TimetableController;
 use App\Http\Controllers\Admin\UserController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware(['auth', 'role:admin'])->prefix('admin')->group(function () {
+Route::middleware(['auth', 'role:admin', 'permission:admin.access'])->prefix('admin')->group(function () {
     Route::get('/', [AdminController::class, 'dashboard']);
 
     Route::get('/users', [UserController::class, 'index']);
@@ -63,6 +65,21 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->group(function () {
     Route::post('/announcements/{id}/delete', [AnnouncementController::class, 'destroy']);
 
     Route::get('/reports', [ReportController::class, 'index']);
+
+    // Kelola role & profesi: hanya Super Admin (system.* = super-only).
+    Route::middleware('permission:system.roles.manage')->group(function () {
+        Route::get('/roles', [RoleController::class, 'index']);
+        Route::post('/roles', [RoleController::class, 'store']);
+        Route::get('/roles/{id}/edit', [RoleController::class, 'edit']);
+        Route::post('/roles/{id}/edit', [RoleController::class, 'update']);
+        Route::post('/roles/{id}/delete', [RoleController::class, 'destroy']);
+    });
+    Route::middleware('permission:system.professions.manage')->group(function () {
+        Route::get('/professions', [ProfessionController::class, 'index']);
+        Route::post('/professions', [ProfessionController::class, 'store']);
+        Route::post('/professions/{id}/edit', [ProfessionController::class, 'update']);
+        Route::post('/professions/{id}/delete', [ProfessionController::class, 'destroy']);
+    });
 });
 
 

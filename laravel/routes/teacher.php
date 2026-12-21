@@ -3,7 +3,7 @@
 use App\Http\Controllers\Teacher\TeacherController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware(['auth', 'role:teacher'])->prefix('teacher')->group(function () {
+Route::middleware(['auth', 'role:teacher', 'permission:teacher.access'])->prefix('teacher')->group(function () {
     Route::get('/', [TeacherController::class, 'dashboard']);
     Route::get('/attendance/{classId}', [TeacherController::class, 'attendance']);
     Route::post('/attendance/{classId}', [TeacherController::class, 'saveAttendance']);

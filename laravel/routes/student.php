@@ -3,7 +3,7 @@
 use App\Http\Controllers\Student\StudentController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware(['auth', 'role:student'])->prefix('student')->group(function () {
+Route::middleware(['auth', 'role:student', 'permission:student.access'])->prefix('student')->group(function () {
     Route::get('/', [StudentController::class, 'dashboard']);
     Route::get('/assignments', [StudentController::class, 'assignments']);
     Route::post('/assignments/{id}/submit', [StudentController::class, 'submit']);
