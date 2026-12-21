@@ -92,6 +92,17 @@ Belum dikerjakan (menunggu persetujuan baru): Service, Data Scope, Gate/Policy, 
 - Tidak ada kode, middleware, UI, login, atau database yang diubah.
 - Menunggu keputusan: langkah 2.1 (Service), 2.2 (Gate/Policy), dan perbaikan F1/F2/F2b.
 
+## FASE 3 - RBAC lanjutan (21/12/2026)
+
+- Middleware `permission:` diterapkan pada grup route admin/guru/siswa (berdampingan dengan middleware role lama selama transisi).
+- Registri permission diperluas: **62 permission**, **104 pemetaan role-permission** (`Fase3PermissionMatrixSeeder`, idempoten).
+- UI Super Admin dibuat: `/admin/roles` (daftar/tambah/edit permission), `/admin/professions` (tambah/edit/nonaktifkan/hapus terkontrol). Tautan hanya tampil bila `@can` mengizinkan.
+- `Gate::before` disederhanakan: keputusan permission resmi sepenuhnya dari `PermissionService`; ability tidak dikenal dan typo method Policy ditolak.
+- Skema RBAC dimuat ke `sekolah_cerdas_test` agar feature test memakai tabel asli; database utama tetap 31 tabel dan 1.033 akun.
+- Hasil uji: **PHPUnit 56 lulus (160 assertion)**; HTTP: `check-pages` 28/28, `check-login` 10/10, `check-admin` 23/23, `check-pdf` 6/6, `check-impersonation` 7/7.
+- Commit: `9b34ba9`.
+- Catatan: uji interaksi UI di browser belum dapat dilakukan pada sesi ini karena tool browser tidak tersedia; UI diverifikasi lewat HTML hasil render dan skrip HTTP.
+
 ## Pekerjaan berikutnya
 
 1. Menunggu pemeriksaan pemilik proyek atas hasil FASE 2 (lihat di bawah).
