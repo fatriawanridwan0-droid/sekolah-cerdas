@@ -73,6 +73,7 @@ for (const [label, path] of [
   ['Role & Permission', '/admin/roles'],
   ['Edit Role', '/admin/roles/1/edit'],
   ['Profesi', '/admin/professions'],
+  ['Edit Pengguna', '/admin/users/1/edit'],
 ]) {
   const res = await admin.follow(path);
   record(`Halaman admin: ${label}`, res.status === 200, `HTTP ${res.status}`);

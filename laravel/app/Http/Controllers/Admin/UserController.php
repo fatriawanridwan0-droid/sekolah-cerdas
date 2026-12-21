@@ -13,6 +13,7 @@ use App\Support\Csv;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
 
 class UserController extends Controller
@@ -104,7 +105,12 @@ class UserController extends Controller
             ->join('academic_years as ay', 'ay.id', '=', 'c.academic_year_id')
             ->where('ay.is_active', 1)->select('c.id', 'c.name', 'l.code as level_code')
             ->orderBy('l.id')->orderBy('c.grade_number')->orderBy('c.section')->get();
-        return view('admin.users.edit', compact('user', 'classes'));
+        $canManageRoles = Gate::allows('system.roles.manage');
+        $roles = $canManageRoles ? DB::table('roles')->orderByDesc('level')->orderBy('name')->get() : collect();
+        $professions = $canManageRoles ? DB::table('professions')->where('is_active', 1)->orderBy('name')->get() : collect();
+        $assignedRoleIds = DB::table('user_roles')->where('user_id', $user->id)->pluck('role_id')->map(fn ($v) => (int) $v)->all();
+        $assignedProfessionIds = DB::table('user_professions')->where('user_id', $user->id)->pluck('profession_id')->map(fn ($v) => (int) $v)->all();
+        return view('admin.users.edit', compact('user', 'classes', 'canManageRoles', 'roles', 'professions', 'assignedRoleIds', 'assignedProfessionIds'));
     }
 
     public function update(UpdateUserRequest $request, $id)
@@ -115,6 +121,10 @@ class UserController extends Controller
             return redirect('/admin/users')->with('flash', ['type' => 'danger', 'message' => 'Pengguna tidak ditemukan.']);
         }
         $this->authorize('update', $user);
+        $canManageRoles = Gate::allows('system.roles.manage');
+        if (! $canManageRoles && ($request->has('roles_present') || $request->has('professions_present'))) {
+            abort(403, 'Hanya Super Admin yang dapat mengubah role atau profesi.');
+        }
         $data = $request->validated();
         $email = $data['email'] ? mb_strtolower($data['email']) : null;
         if ($email && $email !== mb_strtolower((string) $user->email)) {
@@ -125,6 +135,43 @@ class UserController extends Controller
         }
         $classId = $user->role === 'student' ? ($data['class_id'] ?? null) : null;
         $classChanged = (int) ($user->class_id ?? 0) !== (int) ($classId ?? 0);
+        if ($canManageRoles && ($request->has('roles_present') || $request->has('professions_present'))) {
+            $roleIds = DB::table('roles')->whereIn('id', (array) $request->input('role_ids', []))->pluck('id')->all();
+            $professionIds = DB::table('professions')->where('is_active', 1)->whereIn('id', (array) $request->input('profession_ids', []))->pluck('id')->all();
+            try {
+                DB::transaction(function () use ($id, $roleIds, $professionIds, $request) {
+                    $superRoleId = DB::table('roles')->where('code', 'super_admin')->value('id');
+                    $willHaveSuper = $superRoleId && in_array((int) $superRoleId, array_map('intval', $roleIds), true);
+                    $currentlySuper = $superRoleId && DB::table('user_roles')->where('user_id', $id)->where('role_id', $superRoleId)->exists();
+                    if ($currentlySuper && ! $willHaveSuper) {
+                        $otherSupers = DB::table('user_roles')->where('role_id', $superRoleId)->where('user_id', '<>', $id)->count();
+                        if ($otherSupers === 0) {
+                            throw new \RuntimeException('LAST_SUPER');
+                        }
+                    }
+                    DB::table('user_roles')->where('user_id', $id)->delete();
+                    foreach ($roleIds as $roleId) {
+                        DB::table('user_roles')->insert([
+                            'user_id' => $id, 'role_id' => $roleId, 'assigned_by' => $request->user()->id,
+                            'assigned_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+                        ]);
+                    }
+                    DB::table('user_professions')->where('user_id', $id)->delete();
+                    foreach ($professionIds as $professionId) {
+                        DB::table('user_professions')->insert([
+                            'user_id' => $id, 'profession_id' => $professionId, 'is_active' => 1,
+                            'created_at' => now(), 'updated_at' => now(),
+                        ]);
+                    }
+                    Audit::log($request, 'admin.user_access_updated', 'user', $id, ['roles' => count($roleIds), 'professions' => count($professionIds)]);
+                });
+            } catch (\RuntimeException $e) {
+                if ($e->getMessage() === 'LAST_SUPER') {
+                    return redirect("/admin/users/{$id}/edit")->with('flash', ['type' => 'warning', 'message' => 'Super Admin terakhir tidak dapat dicabut. Tambahkan Super Admin lain terlebih dahulu.']);
+                }
+                throw $e;
+            }
+        }
         try {
             DB::table('users')->where('id', $id)->update([
                 'full_name' => $data['full_name'], 'email' => $email, 'class_id' => $classId,

@@ -12,6 +12,28 @@
 @else
   <label>Kelas<input value="-" disabled></label>
 @endif
+@if ($canManageRoles)
+  <div class="span-2">
+    <h3>Role RBAC</h3>
+    <div class="form-grid">
+    @foreach ($roles as $r)
+      <label class="check-label"><input type="checkbox" name="role_ids[]" value="{{ $r->id }}" @checked(in_array((int) $r->id, $assignedRoleIds, true))> <span>{{ $r->name }} <small class="mono">{{ $r->code }}</small></span></label>
+    @endforeach
+    </div>
+    <input type="hidden" name="roles_present" value="1">
+  </div>
+  <div class="span-2">
+    <h3>Profesi</h3>
+    <div class="form-grid">
+    @foreach ($professions as $p)
+      <label class="check-label"><input type="checkbox" name="profession_ids[]" value="{{ $p->id }}" @checked(in_array((int) $p->id, $assignedProfessionIds, true))> <span>{{ $p->name }}</span></label>
+    @endforeach
+    </div>
+    <input type="hidden" name="professions_present" value="1">
+  </div>
+@else
+  <div class="span-2"><p class="small muted">Role dan profesi hanya dapat diubah oleh Super Admin.</p></div>
+@endif
 <div class="form-actions"><button class="btn btn-primary">Simpan Perubahan</button><a class="btn btn-ghost" href="/admin/users">Batal</a></div></form>
 <p class="small muted">Mengubah kelas siswa akan mengakhiri sesi login lamanya agar data kelas langsung berlaku.</p></div>
 @endsection
