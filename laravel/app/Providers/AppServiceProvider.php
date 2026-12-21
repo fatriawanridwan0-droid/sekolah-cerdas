@@ -28,6 +28,11 @@ class AppServiceProvider extends ServiceProvider
         // Jika tabel RBAC belum dimigrasi, jatuh ke perilaku lama: admin (users.role) tetap lolos agar tidak
         // terkunci dari panel untuk menjalankan migrasi; akun lain tidak mendapat izin tambahan.
         Gate::before(function (User $user, string $ability) {
+            // Izin yang dibatasi data scope kelas (ClassAccessPolicy) harus diputuskan Policy
+            // dengan argumen kelasnya; jangan diloloskan di sini hanya karena izinnya terdaftar.
+            if (in_array($ability, ['class.view', 'class.attendance.manage'], true)) {
+                return null;
+            }
             try {
                 return app(PermissionService::class)->allows($user, $ability) ? true : null;
             } catch (QueryException $e) {

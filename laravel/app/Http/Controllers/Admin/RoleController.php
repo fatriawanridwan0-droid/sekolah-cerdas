@@ -22,13 +22,9 @@ class RoleController extends Controller
     public function index()
     {
         $roles = DB::table('roles as r')
-            ->leftJoin('user_roles as ur', function ($j) {
-                $j->on('ur.role_id', '=', 'r.id')->where('ur.is_active', 1);
-            })
-            ->groupBy('r.id')
             ->select(
                 'r.*',
-                DB::raw('COUNT(DISTINCT ur.user_id) as user_count'),
+                DB::raw('(SELECT COUNT(DISTINCT ur.user_id) FROM user_roles ur WHERE ur.role_id = r.id AND ur.is_active = 1) as user_count'),
                 DB::raw('(SELECT COUNT(*) FROM role_permissions rp WHERE rp.role_id = r.id) as permission_count')
             )
             ->orderBy('r.level')->orderBy('r.name')->get();
