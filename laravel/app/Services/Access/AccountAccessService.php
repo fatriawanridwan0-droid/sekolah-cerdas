@@ -14,36 +14,58 @@ class AccountAccessService
         'student' => ['siswa'],
     ];
 
+    /** @var array<int, array|null> */
+    private array $roleCache = [];
+
     public function legacyRoleToRoleCodes(?string $role): array
     {
         return self::LEGACY_ROLE_MAP[$role] ?? [];
     }
 
     /**
-     * Role baru (user_roles) menang. Role lama hanya fallback bila pivot kosong,
-     * agar konflik data lama/baru tidak menambah akses (no privilege escalation).
+     * Role baru (user_roles) menang. Role lama hanya fallback bila pivot kosong
+     * dan fallback transisi diizinkan, agar konflik tidak menambah akses.
      */
-    public function mergeRoleCodes(array $pivotCodes, ?string $legacyRole): array
+    public function mergeRoleCodes(array $pivotCodes, ?string $legacyRole, ?bool $legacyFallback = null): array
     {
         if ($pivotCodes !== []) {
             return array_values(array_unique($pivotCodes));
         }
-        return $this->legacyRoleToRoleCodes($legacyRole);
+        $fallback = $legacyFallback ?? (bool) config('access.legacy_fallback', true);
+        return $fallback ? $this->legacyRoleToRoleCodes($legacyRole) : [];
+    }
+
+    /**
+     * null = gagal membaca RBAC (harus DENY), array = berhasil (boleh kosong).
+     */
+    public function roleCodesOrNull(User $user): ?array
+    {
+        $id = (int) $user->id;
+        if (array_key_exists($id, $this->roleCache)) {
+            return $this->roleCache[$id];
+        }
+        try {
+            $pivot = $user->roles()->pluck('code')->all();
+        } catch (\Throwable $e) {
+            // Kegagalan teknis bukan berarti akun belum dimigrasikan: tolak akses.
+            Log::warning('Gagal membaca role RBAC pengguna; akses ditolak: '.$e->getMessage());
+            return $this->roleCache[$id] = null;
+        }
+        return $this->roleCache[$id] = $this->mergeRoleCodes($pivot, $user->role);
     }
 
     public function roleCodes(User $user): array
     {
-        try {
-            $pivot = $user->roles()->pluck('code')->all();
-        } catch (\Throwable $e) {
-            Log::warning('Gagal membaca role pengguna, memakai role lama: '.$e->getMessage());
-            $pivot = [];
-        }
-        return $this->mergeRoleCodes($pivot, $user->role);
+        return $this->roleCodesOrNull($user) ?? [];
     }
 
     public function hasRoleCode(User $user, string $code): bool
     {
         return in_array($code, $this->roleCodes($user), true);
+    }
+
+    public function rbacReadable(User $user): bool
+    {
+        return $this->roleCodesOrNull($user) !== null;
     }
 }

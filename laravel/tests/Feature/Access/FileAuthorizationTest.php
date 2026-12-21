@@ -66,6 +66,7 @@ class FileAuthorizationTest extends TestCase
         $mock = Mockery::mock(PermissionService::class);
         $mock->shouldReceive('isSuperAdmin')->andReturnUsing(fn (User $u) => (int) $u->id === $superId);
         $mock->shouldReceive('isAdminSekolah')->andReturnUsing(fn (User $u) => (int) $u->id === $adminSchoolId);
+        $mock->shouldReceive('isRegistered')->andReturn(false);
         $mock->shouldReceive('isSuperOnly')->andReturn(false);
         $mock->shouldReceive('allows')->andReturn(false);
         $this->app->instance(PermissionService::class, $mock);

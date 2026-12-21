@@ -29,16 +29,21 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinutes(15, $limit > 0 ? $limit : 20)->by($request->ip());
         });
 
-        // Super Admin selalu diizinkan; Admin Sekolah diizinkan untuk ability modul
-        // (bertitik) kecuali yang ditandai super-only. Ability non-berttitik (method Policy)
-        // diserahkan ke Policy masing-masing.
-        Gate::before(function (User $user, string $ability) {
+        // Ability resmi (registri permission): Super Admin selalu, Admin Sekolah bila operasional.
+        // Ability non-registri (method Policy): hanya Super Admin, dan hanya bila method Policy benar-benar ada.
+        Gate::before(function (User $user, string $ability, array $arguments = []) {
             $permissions = app(PermissionService::class);
             try {
-                if ($permissions->isSuperAdmin($user)) {
-                    return true;
+                if ($permissions->isRegistered($ability)) {
+                    if ($permissions->isSuperAdmin($user)) {
+                        return true;
+                    }
+                    if ($permissions->isAdminSekolah($user) && ! $permissions->isSuperOnly($ability)) {
+                        return true;
+                    }
+                    return null;
                 }
-                if (str_contains($ability, '.') && $permissions->isAdminSekolah($user) && ! $permissions->isSuperOnly($ability)) {
+                if ($permissions->isSuperAdmin($user) && $this->policyMethodExists($ability, $arguments)) {
                     return true;
                 }
             } catch (\Throwable $e) {
@@ -53,5 +58,18 @@ class AppServiceProvider extends ServiceProvider
 
         // Resource otorisasi non-model: didaftarkan eksplisit.
         Gate::policy(FileOwner::class, FilePolicy::class);
+    }
+
+    private function policyMethodExists(string $ability, array $arguments): bool
+    {
+        if (! $arguments) {
+            return Gate::has($ability);
+        }
+        try {
+            $policy = Gate::getPolicyFor($arguments[0]);
+        } catch (\Throwable) {
+            return false;
+        }
+        return $policy !== null && method_exists($policy, $ability);
     }
 }

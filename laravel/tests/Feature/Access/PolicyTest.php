@@ -67,6 +67,7 @@ class PolicyTest extends TestCase
     {
         $mock = Mockery::mock(PermissionService::class);
         $mock->shouldReceive('isSuperAdmin')->andReturn($isSuperAdmin);
+        $mock->shouldReceive('rbacReadable')->andReturn(true);
         return new UserPolicy($mock);
     }
 

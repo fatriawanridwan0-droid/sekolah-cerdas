@@ -52,4 +52,11 @@ class PermissionDecisionTest extends TestCase
     {
         $this->assertTrue($this->service->decide(['admin_sekolah', 'super_admin'], [], 'system.schools.manage', true));
     }
+
+    public function test_ability_tidak_terdaftar_selalu_ditolak(): void
+    {
+        $this->assertFalse($this->service->decide(['super_admin'], [], 'modul.tidak.ada', false, false));
+        $this->assertFalse($this->service->decide(['admin_sekolah'], [], 'modul.tidak.ada', false, false));
+        $this->assertFalse($this->service->decide(['guru'], ['teacher.access'], 'modul.tidak.ada', false, false));
+    }
 }

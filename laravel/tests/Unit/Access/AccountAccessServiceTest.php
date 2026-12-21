@@ -26,20 +26,27 @@ class AccountAccessServiceTest extends TestCase
     {
         $service = new AccountAccessService();
         // Pivot berisi siswa, legacy admin: tidak boleh menjadi admin.
-        $this->assertSame(['siswa'], $service->mergeRoleCodes(['siswa'], 'admin'));
-        $this->assertSame(['super_admin'], $service->mergeRoleCodes(['super_admin'], 'admin'));
+        $this->assertSame(['siswa'], $service->mergeRoleCodes(['siswa'], 'admin', true));
+        $this->assertSame(['super_admin'], $service->mergeRoleCodes(['super_admin'], 'admin', true));
     }
 
-    public function test_role_lama_dipakai_bila_pivot_kosong(): void
+    public function test_role_lama_dipakai_bila_pivot_kosong_dan_fallback_aktif(): void
     {
         $service = new AccountAccessService();
-        $this->assertSame(['admin_sekolah'], $service->mergeRoleCodes([], 'admin'));
-        $this->assertSame([], $service->mergeRoleCodes([], 'unknown'));
+        $this->assertSame(['admin_sekolah'], $service->mergeRoleCodes([], 'admin', true));
+        $this->assertSame([], $service->mergeRoleCodes([], 'unknown', true));
+    }
+
+    public function test_fallback_legacy_dapat_dimatikan(): void
+    {
+        $service = new AccountAccessService();
+        $this->assertSame([], $service->mergeRoleCodes([], 'admin', false));
+        $this->assertSame(['siswa'], $service->mergeRoleCodes(['siswa'], 'admin', false));
     }
 
     public function test_pivot_duplikat_dibersihkan(): void
     {
         $service = new AccountAccessService();
-        $this->assertSame(['guru', 'wali_kelas'], $service->mergeRoleCodes(['guru', 'wali_kelas', 'guru'], null));
+        $this->assertSame(['guru', 'wali_kelas'], $service->mergeRoleCodes(['guru', 'wali_kelas', 'guru'], null, true));
     }
 }
