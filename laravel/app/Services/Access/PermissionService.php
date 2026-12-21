@@ -16,7 +16,7 @@ class PermissionService
 
     public function isSuperAdmin(User $user): bool
     {
-        return $this->accounts->hasRoleCode($user, 'super_admin');
+        return $this->accounts->hasSuperRole($user);
     }
 
     public function isAdminSekolah(User $user): bool

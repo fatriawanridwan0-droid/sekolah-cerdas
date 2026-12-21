@@ -3,7 +3,8 @@
 namespace App\Http\Controllers\Teacher;
 
 use App\Http\Controllers\Controller;
-
+use App\Policies\AssignmentPolicy;
+use App\Policies\AttendancePolicy;
 use App\Support\Audit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -274,9 +275,12 @@ class TeacherController extends Controller
 
     public function destroyAssignment(Request $request, $id)
     {
-        $assignment = DB::table('assignments')->where('id', (int) $id)->where('teacher_id', $request->user()->id)->first();
+        $assignment = DB::table('assignments')->where('id', (int) $id)->first();
         if (! $assignment) {
-            return redirect('/teacher/assignments')->with('flash', ['type' => 'danger', 'message' => 'Tugas tidak ditemukan atau bukan milik Anda.']);
+            return redirect('/teacher/assignments')->with('flash', ['type' => 'danger', 'message' => 'Tugas tidak ditemukan.']);
+        }
+        if (! app(AssignmentPolicy::class)->manage($request->user(), $assignment)) {
+            abort(403);
         }
         $files = DB::table('assignment_submissions')->where('assignment_id', $assignment->id)->whereNotNull('stored_file_name')->pluck('stored_file_name')
             ->merge(DB::table('assignment_submission_versions')->where('assignment_id', $assignment->id)->whereNotNull('stored_file_name')->pluck('stored_file_name'))
@@ -302,11 +306,14 @@ class TeacherController extends Controller
             return redirect('/teacher')->with('flash', ['type' => 'danger', 'message' => 'Tanggal, kelas, atau mata pelajaran tidak valid.']);
         }
         $session = DB::table('attendance_sessions')->where([
-            'class_id' => $classId, 'subject_id' => $subjectId, 'teacher_id' => $request->user()->id, 'attendance_date' => $date,
-        ])->first();
+            'class_id' => $classId, 'subject_id' => $subjectId, 'attendance_date' => $date,
+        ])->orderBy('id')->first();
         if (! $session) {
             return redirect("/teacher/attendance/{$classId}?subject_id={$subjectId}&date={$date}")
                 ->with('flash', ['type' => 'warning', 'message' => 'Tidak ada absensi tersimpan pada tanggal tersebut.']);
+        }
+        if (! app(AttendancePolicy::class)->manage($request->user(), $session)) {
+            abort(403);
         }
         DB::table('attendance_sessions')->where('id', $session->id)->delete();
         Audit::log($request, 'teacher.attendance_deleted', 'attendance_session', $session->id, ['classId' => $classId, 'subjectId' => $subjectId, 'date' => $date]);

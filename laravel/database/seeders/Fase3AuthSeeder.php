@@ -50,7 +50,8 @@ class Fase3AuthSeeder extends Seeder
         foreach ($roles as $row) {
             DB::table('roles')->updateOrInsert(['code' => $row['code']], [
                 'name' => $row['name'], 'level' => $row['level'], 'data_scope' => $row['data_scope'],
-                'is_system' => $row['is_system'], 'updated_at' => $now,
+                'is_system' => $row['is_system'], 'is_active' => true, 'is_super' => $row['code'] === 'super_admin',
+                'updated_at' => $now,
             ]);
         }
 

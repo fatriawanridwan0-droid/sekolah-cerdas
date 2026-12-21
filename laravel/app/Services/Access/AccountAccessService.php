@@ -45,7 +45,7 @@ class AccountAccessService
             return $this->roleCache[$id];
         }
         try {
-            $pivot = $user->roles()->pluck('code')->all();
+            $pivot = $user->roles()->where('roles.is_active', 1)->pluck('code')->all();
         } catch (\Throwable $e) {
             // Kegagalan teknis bukan berarti akun belum dimigrasikan: tolak akses.
             Log::warning('Gagal membaca role RBAC pengguna; akses ditolak: '.$e->getMessage());
@@ -62,6 +62,19 @@ class AccountAccessService
     public function hasRoleCode(User $user, string $code): bool
     {
         return in_array($code, $this->roleCodes($user), true);
+    }
+
+    /**
+     * Super ditentukan oleh flag roles.is_super (bukan hardcode nama role).
+     */
+    public function hasSuperRole(User $user): bool
+    {
+        try {
+            return $user->roles()->where('roles.is_active', 1)->where('roles.is_super', 1)->exists();
+        } catch (\Throwable $e) {
+            Log::warning('Gagal membaca role super; akses ditolak: '.$e->getMessage());
+            return false;
+        }
     }
 
     public function rbacReadable(User $user): bool
