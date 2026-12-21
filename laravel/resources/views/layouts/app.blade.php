@@ -27,6 +27,9 @@
       @can('system.professions.manage')
         <a class="nav-link {{ request()->is('admin/professions*') ? 'active' : '' }}" href="/admin/professions"><span>Profesi</span></a>
       @endcan
+      @can('system.account_types.manage')
+        <a class="nav-link {{ request()->is('admin/account-types*') ? 'active' : '' }}" href="/admin/account-types"><span>Account Type</span></a>
+      @endcan
       <a class="nav-link {{ request()->is('admin/roster*') ? 'active' : '' }}" href="/admin/roster"><span>Daftar Induk Siswa</span></a>
       <a class="nav-link {{ request()->is('admin/classes*') ? 'active' : '' }}" href="/admin/classes"><span>Kelas &amp; Jenjang</span></a>
       <a class="nav-link {{ request()->is('admin/subjects*') ? 'active' : '' }}" href="/admin/subjects"><span>Mata Pelajaran</span></a>

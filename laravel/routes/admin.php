@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AcademicYearController;
+use App\Http\Controllers\Admin\AccountTypeController;
 use App\Http\Controllers\Admin\AdminController;
 use App\Http\Controllers\Admin\AnnouncementController;
 use App\Http\Controllers\Admin\PromotionController;
@@ -79,6 +80,12 @@ Route::middleware(['auth', 'role:admin', 'permission:admin.access'])->prefix('ad
         Route::post('/professions', [ProfessionController::class, 'store']);
         Route::post('/professions/{id}/edit', [ProfessionController::class, 'update']);
         Route::post('/professions/{id}/delete', [ProfessionController::class, 'destroy']);
+    });
+    Route::middleware('permission:system.account_types.manage')->group(function () {
+        Route::get('/account-types', [AccountTypeController::class, 'index']);
+        Route::post('/account-types', [AccountTypeController::class, 'store']);
+        Route::post('/account-types/{id}/edit', [AccountTypeController::class, 'update']);
+        Route::post('/account-types/{id}/delete', [AccountTypeController::class, 'destroy']);
     });
 });
 
