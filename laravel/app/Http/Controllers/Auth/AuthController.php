@@ -118,6 +118,8 @@ class AuthController extends Controller
             }
             throw $e;
         }
+        // Peran siswa diberikan otomatis saat aktivasi mandiri; tidak menunggu admin.
+        app(\App\Services\PermissionService::class)->syncLegacyRole((int) $userId);
         return redirect('/login')->with('flash', ['type' => 'success', 'message' => 'Akun berhasil dibuat. Silakan masuk menggunakan nomor induk dan password.']);
     }
 

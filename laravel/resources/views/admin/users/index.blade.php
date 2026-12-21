@@ -20,9 +20,12 @@
       <td><span class="status {{ $u->is_active ? 'status-on' : 'status-off' }}">{{ $u->is_active ? 'Aktif' : 'Nonaktif' }}</span></td>
       <td><div class="inline-actions">
         @if (! session('impersonator_id') && $u->id !== auth()->id() && $u->is_active)
+          @can('system.impersonate')
           <form method="post" action="/impersonate/{{ $u->id }}">@csrf<button class="btn btn-ghost btn-xs">Masuk sebagai</button></form>
+          @endcan
         @endif
         <a class="btn btn-light btn-xs" href="/admin/users/{{ $u->id }}/edit">Edit</a>
+        @can('admin.users.access.manage')<a class="btn btn-light btn-xs" href="/admin/users/{{ $u->id }}/access">Akses</a>@endcan
         @if ($u->role === 'student')<a class="btn btn-ghost btn-xs" href="/admin/users/{{ $u->id }}/report" target="_blank" rel="noopener">Rapor</a>@endif
         <form method="post" action="/admin/users/{{ $u->id }}/toggle">@csrf<button class="btn btn-light btn-xs">{{ $u->is_active ? 'Nonaktifkan' : 'Aktifkan' }}</button></form>
         <details><summary class="btn btn-ghost btn-xs">Reset password</summary>

@@ -8,15 +8,17 @@ use App\Models\User;
 use App\Support\Audit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 
 class ImpersonationController extends Controller
 {
-    // Admin (tim IT) dapat masuk sebagai akun lain untuk mendiagnosis bug,
-    // lalu kembali ke akun admin. Setiap perpindahan dicatat di audit log.
+    // Super admin (pusat kontrol / tim IT) dapat masuk sebagai akun lain untuk mendiagnosis bug,
+    // lalu kembali ke akun asal. Admin sekolah biasa tidak punya izin ini (system.impersonate = super-only).
+    // Setiap perpindahan dicatat di audit log.
     public function start(Request $request, $id)
     {
         $admin = $request->user();
-        if ($admin->role !== 'admin') {
+        if (! Gate::allows('system.impersonate')) {
             abort(403);
         }
         if ($request->session()->has('impersonator_id')) {

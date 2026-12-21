@@ -2,12 +2,14 @@
 
 namespace App\Models;
 
+use App\Services\PermissionService;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
 class User extends Authenticatable
 {
-    use Notifiable;
+    use HasFactory, Notifiable;
 
     protected $table = 'users';
 
@@ -26,5 +28,11 @@ class User extends Authenticatable
     public function getAuthPassword()
     {
         return $this->password_hash;
+    }
+
+    /** Apakah user memegang peran RBAC aktif dengan kode ini (mis. 'super_admin'). */
+    public function hasRole(string $roleCode): bool
+    {
+        return app(PermissionService::class)->hasRole($this, $roleCode);
     }
 }

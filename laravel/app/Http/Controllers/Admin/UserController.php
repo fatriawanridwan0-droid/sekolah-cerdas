@@ -63,6 +63,10 @@ class UserController extends Controller
     public function store(StoreUserRequest $request)
     {
         $data = $request->validated();
+        $perms = app(\App\Services\PermissionService::class);
+        if ($data['role'] === 'admin' && ! ($perms->isSuperAdmin($request->user()) || $perms->isSchoolAdmin($request->user()))) {
+            return redirect('/admin/users')->with('flash', ['type' => 'danger', 'message' => 'Hanya super admin atau admin sekolah yang dapat membuat akun administrator.']);
+        }
         $email = $data['email'] ? mb_strtolower($data['email']) : null;
         if ($email && DB::table('users')->whereRaw('LOWER(email) = ?', [$email])->exists()) {
             return redirect('/admin/users')->with('flash', ['type' => 'warning', 'message' => 'Email tersebut sudah dipakai akun lain.']);
@@ -83,12 +87,25 @@ class UserController extends Controller
             }
             throw $e;
         }
+        app(\App\Services\PermissionService::class)->syncLegacyRole((int) $id, $request->user()->id);
         Audit::log($request, 'admin.user_created', 'user', $id, ['role' => $data['role']]);
         return redirect('/admin/users')->with('flash', ['type' => 'success', 'message' => "Akun {$data['role']} berhasil dibuat. Berikan password sementara secara aman kepada pengguna."]);
     }
 
-    public function edit($id)
+    /** Akun berhak lebih tinggi (super_admin/admin_sekolah) tidak boleh dikelola pemegang role/hak khusus biasa. */
+    private function deniedFor(Request $request, int $id)
     {
+        if (! app(\App\Services\PermissionService::class)->canManageUser($request->user(), $id)) {
+            return redirect('/admin/users')->with('flash', ['type' => 'danger', 'message' => 'Anda tidak berwenang mengelola akun ini.']);
+        }
+        return null;
+    }
+
+    public function edit(Request $request, $id)
+    {
+        if ($denied = $this->deniedFor($request, (int) $id)) {
+            return $denied;
+        }
         $user = DB::table('users')->where('id', (int) $id)->first();
         if (! $user) {
             return redirect('/admin/users')->with('flash', ['type' => 'danger', 'message' => 'Pengguna tidak ditemukan.']);
@@ -103,6 +120,9 @@ class UserController extends Controller
     public function update(UpdateUserRequest $request, $id)
     {
         $id = (int) $id;
+        if ($denied = $this->deniedFor($request, $id)) {
+            return $denied;
+        }
         $data = $request->validated();
         $user = DB::table('users')->where('id', $id)->first();
         if (! $user) {
@@ -140,6 +160,9 @@ class UserController extends Controller
         if ($id === $request->user()->id) {
             return redirect('/admin/users')->with('flash', ['type' => 'warning', 'message' => 'Akun sendiri tidak dapat dinonaktifkan dari menu ini.']);
         }
+        if ($denied = $this->deniedFor($request, $id)) {
+            return $denied;
+        }
         $user = DB::table('users')->where('id', $id)->first();
         if (! $user) {
             return redirect('/admin/users')->with('flash', ['type' => 'danger', 'message' => 'Pengguna tidak ditemukan.']);
@@ -156,6 +179,9 @@ class UserController extends Controller
     public function resetPassword(ResetUserPasswordRequest $request, $id)
     {
         $id = (int) $id;
+        if ($denied = $this->deniedFor($request, $id)) {
+            return $denied;
+        }
         $data = $request->validated();
         if ($data['password'] !== $data['password_confirm']) {
             return redirect('/admin/users')->with('flash', ['type' => 'danger', 'message' => 'Password sementara minimal 10 karakter dan kedua kolom harus sama.']);
