@@ -21,7 +21,7 @@ class DatabaseBackup extends Command
         }
         $dir = base_path('../backups');
         if (! is_dir($dir)) {
-            mkdir($dir, 0777, true);
+            mkdir($dir, 0750, true);
         }
         $out = $dir.DIRECTORY_SEPARATOR.'sekolah_cerdas_auto_'.now()->format('YmdHis').'.sql';
         $dump = $this->resolveMysqldump();
@@ -41,7 +41,9 @@ class DatabaseBackup extends Command
         $process->setTimeout(600);
         try {
             $process->run(function ($type, $buffer) use ($handle) {
-                fwrite($handle, $buffer);
+                if ($type === Process::OUT) {
+                    fwrite($handle, $buffer);
+                }
             });
             $ok = $process->isSuccessful();
         } finally {
@@ -69,7 +71,7 @@ class DatabaseBackup extends Command
     private function resolveMysqldump(): string
     {
         $candidates = array_filter([
-            env('MYSQLDUMP_PATH'),
+            config('database.mysqldump_path'),
             'C:\\Program Files\\MySQL\\MySQL Server 8.0\\bin\\mysqldump.exe',
             'C:\\Program Files\\MySQL\\MySQL Server 8.4\\bin\\mysqldump.exe',
             'C:\\xampp\\mysql\\bin\\mysqldump.exe',

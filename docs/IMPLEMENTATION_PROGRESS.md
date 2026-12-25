@@ -16,7 +16,9 @@ Diperbarui setiap tahap selesai. Status: `BELUM` / `BERJALAN` / `SELESAI` / `MEN
 | FASE 3 - Akun & Otorisasi | BERJALAN (audit batch 2 selesai) | Batch 1 (8 tabel + seeder) selesai; audit Service/Scope/Gate menunggu persetujuan |
 | FASE 4 - Database | BELUM | Additive migration |
 | FASE 5 - Modul | BELUM | Modul per domain |
-| FASE 6 - Pengujian | BELUM | PHPUnit MySQL test DB |
+| FASE 6 - Pengujian | **SELESAI** | PHPUnit MySQL test DB: 85 test, 282 assertions lolos |
+| TKT-20261224-001 - Turunan Profesi | **SELESAI** | 6 tabel + kolom profesi + enum parent + service nomor + popup & KK + 3 skrip uji DB 2.0 (17/17 lolos) |
+| Rancangan 2.0 `si_sekolah` | **SELESAI (struktur DB + modul web dasar)** | 43 tabel, 11 trigger, 2 prosedur, 4 view, seed master; koneksi sekunder; halaman `/admin/si-sekolah` (ringkasan + kelola kode undangan, tagihan, pembayaran via `sp_validasi_pembayaran`); test `SiSekolahStructureTest` & `SiSekolahModuleTest` |
 
 ## A1 - Git (SELESAI, 20/12/2026)
 

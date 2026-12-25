@@ -51,6 +51,23 @@ class TeacherController extends Controller
         return view('teacher.dashboard', compact('assignments', 'announcements'));
     }
 
+    public function attendanceIndex(Request $request)
+    {
+        $assignments = DB::table('teaching_assignments as ta')
+            ->join('classes as c', 'c.id', '=', 'ta.class_id')
+            ->join('levels as l', 'l.id', '=', 'c.level_id')
+            ->join('subjects as s', 's.id', '=', 'ta.subject_id')
+            ->join('academic_years as ay', 'ay.id', '=', 'c.academic_year_id')
+            ->where('ta.teacher_id', $request->user()->id)
+            ->where('ay.is_active', 1)
+            ->select('ta.id', 'c.id as class_id', 'c.name as class_name', 'l.code as level_code',
+                's.id as subject_id', 's.name as subject_name', 'ay.name as year_name')
+            ->orderBy('l.id')->orderBy('c.grade_number')->orderBy('c.section')->orderBy('s.name')
+            ->get();
+
+        return view('teacher.attendance-index', compact('assignments'));
+    }
+
     public function attendance(Request $request, $classId)
     {
         $classId = (int) $classId;

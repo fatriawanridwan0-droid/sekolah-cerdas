@@ -19,36 +19,148 @@
   <aside class="sidebar">
     <div class="sidebar-label">MENU UTAMA</div>
     @if (auth()->user()->role === 'admin')
+      @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'admin.dashboard', true))
       <a class="nav-link {{ request()->is('admin') ? 'active' : '' }}" href="/admin"><span>Dashboard</span></a>
-      <a class="nav-link {{ request()->is('admin/users*') ? 'active' : '' }}" href="/admin/users"><span>Pengguna</span></a>
+      @endif
+      @can('users.view')
+        @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'admin.users', true))
+        <a class="nav-link {{ request()->is('admin/users*') ? 'active' : '' }}" href="/admin/users"><span>Pengguna</span></a>
+        @endif
+      @endcan
       @can('system.roles.manage')
+        @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'admin.roles', true))
         <a class="nav-link {{ request()->is('admin/roles*') ? 'active' : '' }}" href="/admin/roles"><span>Role &amp; Permission</span></a>
+        @endif
       @endcan
       @can('system.professions.manage')
+        @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'admin.professions', true))
         <a class="nav-link {{ request()->is('admin/professions*') ? 'active' : '' }}" href="/admin/professions"><span>Profesi</span></a>
+        @endif
       @endcan
       @can('system.account_types.manage')
+        @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'admin.account_types', true))
         <a class="nav-link {{ request()->is('admin/account-types*') ? 'active' : '' }}" href="/admin/account-types"><span>Account Type</span></a>
+        @endif
       @endcan
-      <a class="nav-link {{ request()->is('admin/roster*') ? 'active' : '' }}" href="/admin/roster"><span>Daftar Induk Siswa</span></a>
-      <a class="nav-link {{ request()->is('admin/classes*') ? 'active' : '' }}" href="/admin/classes"><span>Kelas &amp; Jenjang</span></a>
-      <a class="nav-link {{ request()->is('admin/subjects*') ? 'active' : '' }}" href="/admin/subjects"><span>Mata Pelajaran</span></a>
-      <a class="nav-link {{ request()->is('admin/teaching*') ? 'active' : '' }}" href="/admin/teaching-assignments"><span>Penugasan Guru</span></a>
-      <a class="nav-link {{ request()->is('admin/academic*') ? 'active' : '' }}" href="/admin/academic-years"><span>Tahun Ajaran</span></a>
-      <a class="nav-link {{ request()->is('admin/promotion*') ? 'active' : '' }}" href="/admin/promotion"><span>Kenaikan Kelas</span></a>
-      <a class="nav-link {{ request()->is('admin/reports*') ? 'active' : '' }}" href="/admin/reports"><span>Laporan</span></a>
-      <a class="nav-link {{ request()->is('admin/announcements*') ? 'active' : '' }}" href="/admin/announcements"><span>Pengumuman</span></a>
-      <a class="nav-link {{ request()->is('admin/timetable*') ? 'active' : '' }}" href="/admin/timetable"><span>Jadwal Pelajaran</span></a>
+      @can('sekolah.view')
+        @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'admin.sekolah', true))
+        <a class="nav-link {{ request()->is('admin/sekolah*') ? 'active' : '' }}" href="/admin/sekolah"><span>Sekolah</span></a>
+        @endif
+      @endcan
+      @can('data-user.view')
+        @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'admin.data_user', true))
+        <a class="nav-link {{ request()->is('admin/data-user*') ? 'active' : '' }}" href="/admin/data-user"><span>Data User (Legacy)</span></a>
+        @endif
+      @endcan
+      @can('data-kelas.view')
+        @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'admin.data_kelas', true))
+        <a class="nav-link {{ request()->is('admin/data-kelas*') ? 'active' : '' }}" href="/admin/data-kelas"><span>Data Kelas (Legacy)</span></a>
+        @endif
+      @endcan
+      @can('roll.view')
+        @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'admin.roll', true))
+        <a class="nav-link {{ request()->is('admin/roll*') ? 'active' : '' }}" href="/admin/roll"><span>Roll (Legacy)</span></a>
+        @endif
+      @endcan
+      @can('group.view')
+        @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'admin.group', true))
+        <a class="nav-link {{ request()->is('admin/group*') ? 'active' : '' }}" href="/admin/group"><span>Group</span></a>
+        @endif
+      @endcan
+      @can('menu.view')
+        @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'admin.menu', true))
+        <a class="nav-link {{ request()->is('admin/menu*') ? 'active' : '' }}" href="/admin/menu"><span>Menu</span></a>
+        @endif
+      @endcan
+      @can('roster.view')
+        @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'admin.roster', true))
+        <a class="nav-link {{ request()->is('admin/roster*') ? 'active' : '' }}" href="/admin/roster"><span>Daftar Induk Siswa</span></a>
+        @endif
+      @endcan
+      @can('classes.view')
+        @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'admin.classes', true))
+        <a class="nav-link {{ request()->is('admin/classes*') ? 'active' : '' }}" href="/admin/classes"><span>Kelas &amp; Jenjang</span></a>
+        @endif
+      @endcan
+      @can('subjects.view')
+        @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'admin.subjects', true))
+        <a class="nav-link {{ request()->is('admin/subjects*') ? 'active' : '' }}" href="/admin/subjects"><span>Mata Pelajaran</span></a>
+        @endif
+      @endcan
+      @can('teaching_assignments.view')
+        @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'admin.teaching_assignments', true))
+        <a class="nav-link {{ request()->is('admin/teaching*') ? 'active' : '' }}" href="/admin/teaching-assignments"><span>Penugasan Guru</span></a>
+        @endif
+      @endcan
+      @can('academic_years.view')
+        @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'admin.academic_years', true))
+        <a class="nav-link {{ request()->is('admin/academic*') ? 'active' : '' }}" href="/admin/academic-years"><span>Tahun Ajaran</span></a>
+        @endif
+      @endcan
+      @can('promotion.view')
+        @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'admin.promotion', true))
+        <a class="nav-link {{ request()->is('admin/promotion*') ? 'active' : '' }}" href="/admin/promotion"><span>Kenaikan Kelas</span></a>
+        @endif
+      @endcan
+      @can('reports.view')
+        @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'admin.reports', true))
+        <a class="nav-link {{ request()->is('admin/reports*') ? 'active' : '' }}" href="/admin/reports"><span>Laporan</span></a>
+        @endif
+      @endcan
+      @can('announcements.view')
+        @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'admin.announcements', true))
+        <a class="nav-link {{ request()->is('admin/announcements*') ? 'active' : '' }}" href="/admin/announcements"><span>Pengumuman</span></a>
+        @endif
+      @endcan
+      @can('timetable.view')
+        @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'admin.timetable', true))
+        <a class="nav-link {{ request()->is('admin/timetable*') ? 'active' : '' }}" href="/admin/timetable"><span>Jadwal Pelajaran</span></a>
+        @endif
+      @endcan
+
     @elseif (auth()->user()->role === 'teacher')
+      @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'teacher.dashboard', true))
       <a class="nav-link {{ request()->is('teacher') ? 'active' : '' }}" href="/teacher"><span>Dashboard</span></a>
-      <a class="nav-link {{ request()->is('teacher/assignments*') ? 'active' : '' }}" href="/teacher/assignments"><span>Tugas &amp; PR</span></a>
-      <a class="nav-link {{ request()->is('teacher/gradebook*') ? 'active' : '' }}" href="/teacher/gradebook"><span>Buku Nilai</span></a>
-      <a class="nav-link {{ request()->is('teacher/submissions*') ? 'active' : '' }}" href="/teacher/submissions"><span>Pengumpulan Tugas</span></a>
+      @endif
+      @can('attendance.view')
+        @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'teacher.attendance', true))
+        <a class="nav-link {{ request()->is('teacher/attendance*') ? 'active' : '' }}" href="/teacher/attendance"><span>Absensi</span></a>
+        @endif
+      @endcan
+      @can('assignments.view')
+        @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'teacher.assignments', true))
+        <a class="nav-link {{ request()->is('teacher/assignments*') ? 'active' : '' }}" href="/teacher/assignments"><span>Tugas &amp; PR</span></a>
+        @endif
+      @endcan
+      @can('grades.view')
+        @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'teacher.gradebook', true))
+        <a class="nav-link {{ request()->is('teacher/gradebook*') ? 'active' : '' }}" href="/teacher/gradebook"><span>Buku Nilai</span></a>
+        @endif
+      @endcan
+      @can('submissions.grade')
+        @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'teacher.submissions', true))
+        <a class="nav-link {{ request()->is('teacher/submissions*') ? 'active' : '' }}" href="/teacher/submissions"><span>Pengumpulan Tugas</span></a>
+        @endif
+      @endcan
     @else
+      @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'student.dashboard', true))
       <a class="nav-link {{ request()->is('student') ? 'active' : '' }}" href="/student"><span>Dashboard</span></a>
-      <a class="nav-link {{ request()->is('student/assignments*') ? 'active' : '' }}" href="/student/assignments"><span>Tugas &amp; PR</span></a>
-      <a class="nav-link {{ request()->is('student/grades*') ? 'active' : '' }}" href="/student/grades"><span>Nilai Saya</span></a>
-      <a class="nav-link {{ request()->is('student/report*') ? 'active' : '' }}" href="/student/report"><span>Laporan Perkembangan</span></a>
+      @endif
+      @can('assignments.view')
+        @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'student.assignments', true))
+        <a class="nav-link {{ request()->is('student/assignments*') ? 'active' : '' }}" href="/student/assignments"><span>Tugas &amp; PR</span></a>
+        @endif
+      @endcan
+      @can('grades.view')
+        @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'student.grades', true))
+        <a class="nav-link {{ request()->is('student/grades*') ? 'active' : '' }}" href="/student/grades"><span>Nilai Saya</span></a>
+        @endif
+      @endcan
+      @can('report_cards.view')
+        @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'student.report', true))
+        <a class="nav-link {{ request()->is('student/report*') ? 'active' : '' }}" href="/student/report"><span>Laporan Perkembangan</span></a>
+        @endif
+      @endcan
     @endif
     <div class="sidebar-divider"></div>
     <a class="nav-link" href="/account/change-password"><span>Ubah Password</span></a>

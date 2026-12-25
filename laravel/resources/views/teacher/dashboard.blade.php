@@ -8,7 +8,13 @@
 @else
   <div class="assignment-grid">
   @foreach ($assignments as $a)
-    <article class="class-card"><span class="pill pill-blue">{{ $a->level_code }} &middot; {{ $a->year_name }}</span><h3>{{ $a->class_name }}</h3><p>{{ $a->subject_name }}</p></article>
+    <article class="class-card"><span class="pill pill-blue">{{ $a->level_code }} &middot; {{ $a->year_name }}</span><h3>{{ $a->class_name }}</h3><p>{{ $a->subject_name }}</p>
+      <div class="class-actions">
+        @can('attendance.view')<a class="btn btn-primary btn-sm" href="/teacher/attendance/{{ $a->class_id }}?subject_id={{ $a->subject_id }}">Absensi</a>@endcan
+        @can('assignments.view')<a class="btn btn-light btn-sm" href="/teacher/assignments">Tugas</a>@endcan
+        @can('grades.view')<a class="btn btn-light btn-sm" href="/teacher/gradebook?class_id={{ $a->class_id }}&amp;subject_id={{ $a->subject_id }}">Buku Nilai</a>@endcan
+      </div>
+    </article>
   @endforeach
   </div>
 @endif
@@ -24,5 +30,12 @@
   </div>
 @endif
 </div>
-<div class="panel"><div class="panel-head"><div><h2>Modul sedang dimigrasikan</h2><p>Absensi, tugas, buku nilai, dan pengumpulan tugas masih berjalan di aplikasi Node.js sampai tahap berikutnya selesai.</p></div></div></div>
+<div class="panel"><div class="panel-head"><div><h2>Akses cepat</h2><p>Pilih modul yang dapat diakses akun Anda.</p></div></div>
+  <div class="class-actions">
+    @can('attendance.view')<a class="btn btn-light btn-sm" href="/teacher/attendance">Daftar Absensi</a>@endcan
+    @can('assignments.view')<a class="btn btn-light btn-sm" href="/teacher/assignments">Tugas &amp; PR</a>@endcan
+    @can('grades.view')<a class="btn btn-light btn-sm" href="/teacher/gradebook">Buku Nilai</a>@endcan
+    @can('submissions.grade')<a class="btn btn-light btn-sm" href="/teacher/submissions">Pengumpulan Tugas</a>@endcan
+  </div>
+</div>
 @endsection

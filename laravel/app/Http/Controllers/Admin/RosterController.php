@@ -67,6 +67,111 @@ class RosterController extends Controller
         return Csv::response('daftar-induk-siswa.csv', ['NIS/NISN', 'Nama', 'Jenjang', 'Kelas', 'Email', 'Aktivasi'], $rows);
     }
 
+    public function edit($id)
+    {
+        $roster = DB::table('student_registry as sr')
+            ->join('classes as c', 'c.id', '=', 'sr.class_id')
+            ->join('levels as l', 'l.id', '=', 'c.level_id')
+            ->leftJoin('users as u', 'u.id', '=', 'sr.created_by')
+            ->where('sr.id', (int) $id)
+            ->select(
+                'sr.id', 'sr.student_number', 'sr.full_name', 'sr.email',
+                'sr.class_id', 'sr.claimed_user_id', 'sr.is_claimed',
+                'sr.created_by', 'sr.created_at',
+                'c.name as class_name', 'l.code as level_code',
+                'u.role as creator_role', 'u.full_name as creator_name'
+            )
+            ->first();
+
+        if (! $roster) {
+            abort(404, 'Daftar induk tidak ditemukan.');
+        }
+
+        // Tentukan level akun pembuat (termasuk cek role RBAC aktif)
+        $accountLevel = 'Belum ditetapkan';
+        if ($roster->created_by) {
+            $isCreatorSuper = DB::table('user_roles as ur')
+                ->join('roles as r', 'r.id', '=', 'ur.role_id')
+                ->where('ur.user_id', $roster->created_by)
+                ->where('r.is_active', 1)
+                ->where('r.is_super', 1)
+                ->exists();
+            if ($isCreatorSuper) {
+                $accountLevel = 'Super Admin';
+            } else {
+                $accountLevel = match ($roster->creator_role) {
+                    'admin' => 'Admin Sekolah',
+                    'teacher' => 'Guru',
+                    'student' => 'Siswa',
+                    'parent' => 'Orang Tua',
+                    default => 'Lainnya ('.$roster->creator_role.')',
+                };
+            }
+        }
+
+        // Ambil daftar kelas untuk form
+        $classes = DB::table('classes as c')
+            ->join('levels as l', 'l.id', '=', 'c.level_id')
+            ->join('academic_years as ay', 'ay.id', '=', 'c.academic_year_id')
+            ->where('ay.is_active', 1)
+            ->select('c.id', 'c.name', 'l.code as level_code')
+            ->orderBy('l.id')->orderBy('c.grade_number')->orderBy('c.section')
+            ->get();
+
+        return view('admin.roster.edit', compact('roster', 'accountLevel', 'classes'));
+    }
+
+    public function update(Request $request, $id)
+    {
+        $id = (int) $id;
+        $existing = DB::table('student_registry')->where('id', $id)->first();
+        if (! $existing) {
+            abort(404, 'Daftar induk tidak ditemukan.');
+        }
+        if ((int) $existing->is_claimed === 1) {
+            return redirect('/admin/roster')->with('flash', ['type' => 'warning', 'message' => 'Data daftar induk yang sudah diaktivasi tidak dapat diubah dari menu ini. Ubah data siswa melalui Manajemen Pengguna.']);
+        }
+
+        $data = $request->validate([
+            'student_number' => ['required', 'string', 'min:3', 'max:40'],
+            'full_name' => ['required', 'string', 'min:3', 'max:150'],
+            'class_id' => ['required', 'integer', 'min:1'],
+            'email' => ['required', 'email', 'max:190'],
+        ]);
+
+        $class = DB::table('classes as c')
+            ->join('academic_years as ay', 'ay.id', '=', 'c.academic_year_id')
+            ->where('c.id', $data['class_id'])
+            ->where('ay.is_active', 1)
+            ->first();
+
+        if (! $class) {
+            return redirect('/admin/roster')->with('flash', ['type' => 'danger', 'message' => 'Kelas tidak ditemukan atau bukan bagian dari tahun ajaran aktif.']);
+        }
+
+        try {
+            DB::table('student_registry')
+                ->where('id', $id)
+                ->update([
+                    'student_number' => $data['student_number'],
+                    'full_name' => $data['full_name'],
+                    'class_id' => $data['class_id'],
+                    'email' => mb_strtolower($data['email']),
+                ]);
+        } catch (QueryException $e) {
+            if ($e->getCode() === '23000') {
+                return redirect('/admin/roster')->with('flash', ['type' => 'danger', 'message' => 'Nomor induk siswa sudah terdaftar.']);
+            }
+            throw $e;
+        }
+
+        Audit::log($request, 'admin.student_registry_updated', 'student_registry', $id, [
+            'studentNumber' => $data['student_number'],
+        ]);
+
+        return redirect('/admin/roster')->with('flash', ['type' => 'success', 'message' => 'Data daftar induk siswa berhasil diupdate.']);
+    }
+
     public function store(Request $request)
     {
         $data = $request->validate([

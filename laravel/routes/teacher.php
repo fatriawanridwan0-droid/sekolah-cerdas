@@ -5,6 +5,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'role:teacher', 'permission:teacher.access'])->prefix('teacher')->group(function () {
     Route::get('/', [TeacherController::class, 'dashboard']);
+    Route::get('/attendance', [TeacherController::class, 'attendanceIndex'])->middleware('permission:attendance.view');
 
     Route::get('/attendance/{classId}', [TeacherController::class, 'attendance'])->middleware('permission:attendance.view');
     Route::post('/attendance/{classId}', [TeacherController::class, 'saveAttendance'])->middleware('permission:attendance.create,attendance.update');

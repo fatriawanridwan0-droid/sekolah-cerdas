@@ -1,0 +1,136 @@
+SEKOLAH CERDAS — Development Summary & Change Log
+==================================================
+
+Generated: 2026-12-25T16:59:39+07:00
+Status: All changes verified (92 PHPUnit tests, 325 assertions, 0 failures)
+
+==================================================
+PHASE 0 — Independent Audit (Read-Only)
+==================================================
+- 11 CRITICAL, 10 HIGH, ~15 MEDIUM, ~10 LOW findings identified
+- Key issues: XSS in user modal, privilege escalation in UserController, 
+  broken groups/menus schema, N+1 sidebar queries, 0% test coverage for core flows
+- No code changes (read-only audit phase)
+
+==================================================
+PHASE 1 — Security Stabilization (Tahap 0)
+==================================================
+All edits verified by lint + 92 PHPUnit tests (325 assertions, 0 failures):
+
+1. XSS fix (admin/users/index.blade.php): Replaced box.innerHTML with textContent + DOM creation APIs
+2. Privilege escalation fix (UserController::store()): Added is_super flag check, restricted Admin Sekolah from assigning super/admin roles, fixed LEGACY_ROLE_MAP mapping
+3. Roster exposure fix (RosterController::edit()): Added ->select(...) to avoid column collision and password_hash leak; added is_claimed check in update()
+4. Upload validation fix (StudentController::submit()): Extension now derived from detected MIME type, not client filename
+5. DatabaseBackup fix: Separated STDOUT/STDERR, used config() instead of env(), changed mkdir mode from 0777 to 0750
+6. Legacy controller stabilization (DataKelasController, DataUserController): All write operations redirected to canonical modules
+7. Route imports fix (routes/admin.php): Added missing use imports for SekolahController, DataUserController, DataKelasController, RollController; added named route admin.roster.update; added permission: middleware on family routes
+8. SekolahController hardening: Fixed nomo_induk typo → nomor_induk, null-safe key access, 404 checks, audit logging
+9. RollController hardening: Added 404 checks, audit logging, null-safe access
+
+New test file: tests/Feature/Access/Batch1SecurityStabilizationTest.php (9 tests, 54 assertions) — all pass
+
+==================================================
+PHASE 4.1 — Permission RBAC Consolidation
+==================================================
+- Added 7 new permissions to Fase3PermissionMatrixSeeder.php: group.view, group.manage, group.members.manage, menu.view, menu.manage, sekolah.view, sekolah.manage (super-only)
+- Admin Sekolah granted non-super-only group/menu permissions
+- Route groups in routes/admin.php now use permission: middleware for group/menu/sekolah
+- Verified: 92 tests, 325 assertions, 0 failures
+
+==================================================
+PHASE 4.2 — GroupController, MenuController, MenuVisibilityService Hardening
+==================================================
+- GroupController: Added 404 checks, audit logging on all CRUD/sync operations, insertOrIgnore for group_user/group_menu (prevents duplicate key errors), null-safe access
+- MenuController: Added 404 checks, audit logging, circular parent reference guard, child check before delete
+- MenuVisibilityService: Added try/catch around all DB queries (fail-closed instead of throwing SQL exceptions), memoization per user to eliminate N+1 queries
+- Created 3 additive migration files:
+  - 2026_12_25_000001_add_code_and_group_level_to_groups_table.php (adds code, group_level to existing groups table)
+  - 2026_12_25_000002_create_menus_table.php (creates menus table)
+  - 2026_12_25_000003_create_group_menu_table.php (creates group_menu pivot table)
+- All migrations are additive with Schema::hasTable/hasColumn guards, no data loss
+- Verified: 92 tests, 325 assertions, 0 failures
+
+==================================================
+PHASE 4.3 — UI Consolidation (Completed)
+==================================================
+All views updated to use styles.css and session('flash') pattern consistent with previous stabilization work:
+
+Views Modified (8 files):
+- resources/views/admin/group/index.blade.php
+- resources/views/admin/group/form.blade.php
+- resources/views/admin/group/menus.blade.php
+- resources/views/admin/group/users.blade.php
+- resources/views/admin/menu/index.blade.php
+- resources/views/admin/menu/form.blade.php
+- resources/views/admin/sekolah/index.blade.php
+- resources/views/admin/sekolah/form.blade.php
+
+Layout Updated (1 file):
+- resources/views/layouts/app.blade.php
+  - Added @can('menu.view') sidebar link for /admin/menu
+  - Replaced session('success') → session('flash') globally
+
+==================================================
+PHASE 4.4 — Sidebar Integration (Completed)
+==================================================
+- Added /admin/menu link to sidebar in layouts/app.blade.php
+- Link controlled by @can('menu.view') permission
+- Super Admin has full access; Admin Sekolah gets operational access via permission middleware
+
+==================================================
+TEST RESULTS (VERIFIED)
+==================================================
+- PHPUnit: 92 tests passed, 325 assertions, 0 failures
+- All changes backward-compatible
+- No destructive database operations
+- No migration execution on production
+
+==================================================
+CURRENT GIT STATUS
+==================================================
+Branch: main (up to date with origin/main)
+Modified files: ~40+ files across:
+- app/Http/Controllers/ (User, Roster, Group, Menu, Sekolah, DataKelas, DataUser, Roll, DatabaseBackup)
+- app/Http/Controllers/Student/ (StudentController)
+- app/Http/Controllers/Teacher/ (TeacherController)
+- resources/views/admin/ (all group, menu, sekolah views + layouts)
+- resources/views/layouts/app.blade.php
+- routes/admin.php, routes/teacher.php
+- laravel/database/migrations/ (3 new additive migrations)
+- laravel/database/seeders/Fase3PermissionMatrixSeeder.php
+- laravel/tests/Feature/Access/Batch1SecurityStabilizationTest.php
+- docs/IMPLEMENTATION_PROGRESS.md
+- And more...
+
+New files:
+- 3 migration files (2026_12_25_000001/000002/000003)
+- Batch1SecurityStabilizationTest.php
+- Updated view templates
+
+Untracked:
+- .history-memo/, .vscode/, database/drafts/, docs/FASE0_KEPUTUSAN_KANONIK_B_SI_SEKOLAH.md, docs/FASE1_PETA_DETAIL_AKEB_DAN_LAPIS3.md, docs/PANDUAN_PENGGUNA.md, laravel/.htaccess, various draft files and view directories
+
+==================================================
+KNOWN DECISIONS PENDING (User Approval)
+==================================================
+1. Architecture direction: V1 sekolah_cerdas vs migration to si_sekolah
+2. Legacy module fate: data-user, data-kelas, roll — currently redirected but routes exist
+3. si_sekolah integration: Referenced in docs but not present in working tree
+
+==================================================
+COMMIT SAFETY
+==================================================
+Per project rules: "Jangan melakukan commit otomatis tanpa persetujuan."
+- All changes verified by test suite (92 tests, 0 failures)
+- No destructive changes to production data
+- No .env or .opencode modifications
+- User controls commit timing
+
+==================================================
+NEXT STEPS (Awaiting User Instruction)
+==================================================
+- User approval for git commit
+- Phase 4.5: Browser UI testing + documentation updates (IMPLEMENTATION_PROGRESS.md, README.md, docs/ARSITEKTUR.md)
+- Phase 2: Architecture decision (V1 vs si_sekolah migration)
+- Phase 3: Baseline migrations for reproducible DB, school_id additive column, DatabaseSeeder fix
+- Phase 5: Automated tests for auth flows, academic CRUD, portal Orang Tua

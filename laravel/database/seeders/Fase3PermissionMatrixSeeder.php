@@ -74,6 +74,16 @@ class Fase3PermissionMatrixSeeder extends Seeder
             ['system.settings.manage', 'Kelola konfigurasi inti', 'system', true],
             ['system.schools.manage', 'Kelola sekolah', 'system', true],
             ['system.audit.view', 'Lihat audit sistem', 'system', true],
+            // Group Access (Lapis 2) - pembagian akses berdasarkan grup/divisi
+            ['group.view', 'Lihat akses grup', 'group', false],
+            ['group.manage', 'Kelola akses grup', 'group', false],
+            ['group.members.manage', 'Kelola anggota grup', 'group', false],
+            // Menu Visibility (Lapis 2/3) - visibilitas menu
+            ['menu.view', 'Lihat master menu', 'menu', false],
+            ['menu.manage', 'Kelola master menu', 'menu', false],
+            // Pengaturan Sekolah - hanya Super Admin
+            ['sekolah.view', 'Lihat pengaturan sekolah', 'sekolah', false],
+            ['sekolah.manage', 'Kelola pengaturan sekolah', 'sekolah', true],
         ];
         foreach ($permissions as [$code, $name, $module, $superOnly]) {
             DB::table('permissions')->updateOrInsert(['code' => $code], [
@@ -117,5 +127,18 @@ class Fase3PermissionMatrixSeeder extends Seeder
         $grant('tenaga_kependidikan', ['admin.access', 'guide.view']);
 
         // admin_sekolah tidak di-assign manual: aturan dinamis memberi semua permission non-super-only.
+        $adminSekolahCodes = [
+            'group.view', 'group.manage', 'group.members.manage',
+            'menu.view', 'menu.manage',
+            'sekolah.view',
+        ];
+        foreach ($adminSekolahCodes as $code) {
+            if (isset($permissionIds[$code])) {
+                DB::table('role_permissions')->updateOrInsert(
+                    ['role_id' => $roleIds['admin_sekolah'], 'permission_id' => $permissionIds[$code]],
+                    ['updated_at' => $now]
+                );
+            }
+        }
     }
 }

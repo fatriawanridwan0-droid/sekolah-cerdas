@@ -4,12 +4,19 @@ use App\Http\Controllers\Admin\AcademicYearController;
 use App\Http\Controllers\Admin\AccountTypeController;
 use App\Http\Controllers\Admin\AdminController;
 use App\Http\Controllers\Admin\AnnouncementController;
-use App\Http\Controllers\Admin\PromotionController;
+use App\Http\Controllers\Admin\DataKelasController;
+use App\Http\Controllers\Admin\DataUserController;
+use App\Http\Controllers\Admin\FamilyController;
+use App\Http\Controllers\Admin\GroupController;
+use App\Http\Controllers\Admin\MenuController;
 use App\Http\Controllers\Admin\ProfessionController;
+use App\Http\Controllers\Admin\PromotionController;
 use App\Http\Controllers\Admin\ReportController;
-use App\Http\Controllers\Admin\RosterController;
 use App\Http\Controllers\Admin\RoleController;
+use App\Http\Controllers\Admin\RollController;
+use App\Http\Controllers\Admin\RosterController;
 use App\Http\Controllers\Admin\SchoolClassController;
+use App\Http\Controllers\Admin\SekolahController;
 use App\Http\Controllers\Admin\SubjectController;
 use App\Http\Controllers\Admin\TeachingAssignmentController;
 use App\Http\Controllers\Admin\TimetableController;
@@ -22,6 +29,8 @@ Route::middleware(['auth', 'role:admin', 'permission:admin.access'])->prefix('ad
     Route::get('/users', [UserController::class, 'index']);
     Route::post('/users', [UserController::class, 'store']);
     Route::get('/users/export', [UserController::class, 'export']);
+    Route::get('/families/lookup', [FamilyController::class, 'lookup'])->middleware('permission:users.view,users.update');
+    Route::post('/families/{id}', [FamilyController::class, 'update'])->middleware('permission:users.update');
     Route::get('/users/{id}/edit', [UserController::class, 'edit']);
     Route::get('/users/{id}/report', [ReportController::class, 'student']);
     Route::get('/users/{id}/report/pdf', [ReportController::class, 'studentPdf']);
@@ -32,6 +41,8 @@ Route::middleware(['auth', 'role:admin', 'permission:admin.access'])->prefix('ad
     Route::get('/roster', [RosterController::class, 'index']);
     Route::post('/roster', [RosterController::class, 'store']);
     Route::get('/roster/export', [RosterController::class, 'export']);
+    Route::get('/roster/{id}/edit', [RosterController::class, 'edit'])->name('admin.roster.edit');
+    Route::post('/roster/{id}', [RosterController::class, 'update'])->name('admin.roster.update');
 
     Route::get('/classes', [SchoolClassController::class, 'index']);
     Route::post('/classes', [SchoolClassController::class, 'store']);
@@ -80,6 +91,7 @@ Route::middleware(['auth', 'role:admin', 'permission:admin.access'])->prefix('ad
         Route::post('/professions', [ProfessionController::class, 'store']);
         Route::post('/professions/{id}/edit', [ProfessionController::class, 'update']);
         Route::post('/professions/{id}/delete', [ProfessionController::class, 'destroy']);
+        Route::post('/professions/{id}/number', [ProfessionController::class, 'adjustNumber']);
     });
     Route::middleware('permission:system.account_types.manage')->group(function () {
         Route::get('/account-types', [AccountTypeController::class, 'index']);
@@ -87,6 +99,58 @@ Route::middleware(['auth', 'role:admin', 'permission:admin.access'])->prefix('ad
         Route::post('/account-types/{id}/edit', [AccountTypeController::class, 'update']);
         Route::post('/account-types/{id}/delete', [AccountTypeController::class, 'destroy']);
     });
+
+    // Modul Pengaturan Sekolah: khusus Super Admin (system.schools.manage)
+    Route::middleware('permission:system.schools.manage')->group(function () {
+        Route::get('/sekolah', [SekolahController::class, 'index'])->name('admin.sekolah');
+        Route::post('/sekolah', [SekolahController::class, 'store']);
+        Route::put('/sekolah/{id}', [SekolahController::class, 'update']);
+        Route::delete('/sekolah/{id}', [SekolahController::class, 'destroy']);
+    });
+
+    // [LEGACY/DUPLIKAT] Modul Data User - kanonik: /admin/users (Keputusan Fase 0/1)
+    Route::get('/data-user', [DataUserController::class, 'index'])->middleware('permission:users.view,users.update')->name('admin.data-user');
+    Route::post('/data-user', [DataUserController::class, 'store'])->middleware('permission:users.create');
+    Route::get('/data-user/{id}/edit', [DataUserController::class, 'edit'])->middleware('permission:users.update');
+    Route::put('/data-user/{id}', [DataUserController::class, 'update'])->middleware('permission:users.update');
+
+    // [LEGACY/DUPLIKAT] Modul Data Kelas - kanonik: /admin/classes (Keputusan Fase 0/1)
+    Route::get('/data-kelas', [DataKelasController::class, 'index'])->middleware('permission:classes.view,classes.update')->name('admin.data-kelas');
+    Route::post('/data-kelas', [DataKelasController::class, 'store'])->middleware('permission:classes.create');
+    Route::get('/data-kelas/{id}/edit', [DataKelasController::class, 'edit'])->middleware('permission:classes.update');
+    Route::put('/data-kelas/{id}', [DataKelasController::class, 'update'])->middleware('permission:classes.update');
+
+    // [LEGACY/DUPLIKAT ISTILAH] Modul Roll - kanonik istilah: Role (/admin/roles) (Keputusan Fase 0/1)
+    Route::middleware('permission:system.roles.manage')->group(function () {
+        Route::get('/roll', [RollController::class, 'index'])->name('admin.roll');
+        Route::post('/roll', [RollController::class, 'store']);
+        Route::delete('/roll/{id}', [RollController::class, 'destroy']);
+    });
+
+    // Modul Group (Lapis 2/3 - akses & visibilitas menu): admin_sekolah + Super Admin
+    Route::middleware('permission:group.view,group.manage')->group(function () {
+        Route::get('/group', [GroupController::class, 'index'])->name('admin.group');
+        Route::get('/group/create', [GroupController::class, 'create'])->name('admin.group.create');
+        Route::post('/group', [GroupController::class, 'store'])->name('admin.group.store');
+        Route::get('/group/{id}/edit', [GroupController::class, 'edit'])->name('admin.group.edit');
+        Route::put('/group/{id}', [GroupController::class, 'update'])->name('admin.group.update');
+    });
+    Route::middleware('permission:group.members.manage')->group(function () {
+        Route::get('/group/{id}/users', [GroupController::class, 'users'])->name('admin.group.users');
+        Route::post('/group/{id}/users', [GroupController::class, 'syncUsers'])->name('admin.group.users.sync');
+        Route::delete('/group/{id}', [GroupController::class, 'destroy'])->name('admin.group.destroy');
+    });
+    Route::middleware('permission:menu.view,menu.manage')->group(function () {
+        Route::get('/menu', [MenuController::class, 'index'])->name('admin.menu');
+        Route::get('/menu/create', [MenuController::class, 'create'])->name('admin.menu.create');
+        Route::post('/menu', [MenuController::class, 'store'])->name('admin.menu.store');
+        Route::get('/menu/{id}/edit', [MenuController::class, 'edit'])->name('admin.menu.edit');
+        Route::put('/menu/{id}', [MenuController::class, 'update'])->name('admin.menu.update');
+        Route::get('/menu/{id}/menus', [GroupController::class, 'menus'])->name('admin.group.menus');
+        Route::post('/menu/{id}/menus', [GroupController::class, 'syncMenus'])->name('admin.group.menus.sync');
+        Route::delete('/menu/{id}', [MenuController::class, 'destroy'])->name('admin.menu.destroy');
+    });
+
 });
 
 

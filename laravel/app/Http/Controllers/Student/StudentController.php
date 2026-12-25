@@ -74,26 +74,31 @@ class StudentController extends Controller
         if ($answer === '' && ! $file) {
             return redirect('/student/assignments')->with('flash', ['type' => 'warning', 'message' => 'Isi jawaban atau lampirkan file terlebih dahulu.']);
         }
-        $allowedMimes = [
-            'application/pdf', 'image/jpeg', 'image/png',
-            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-            'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        $allowedMimeExtensions = [
+            'application/pdf' => 'pdf',
+            'image/jpeg' => 'jpg',
+            'image/png' => 'png',
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document' => 'docx',
+            'application/vnd.openxmlformats-officedocument.presentationml.presentation' => 'pptx',
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' => 'xlsx',
         ];
         $maxBytes = (int) (config('app.upload_limit_mb', 10)) * 1024 * 1024;
+        $detectedMime = null;
         if ($file) {
             if ($file->getSize() > $maxBytes) {
                 return redirect('/student/assignments')->with('flash', ['type' => 'danger', 'message' => 'Ukuran file melebihi batas 10 MB.']);
             }
-            if (! in_array($file->getMimeType(), $allowedMimes, true)) {
+            $detectedMime = $file->getMimeType();
+            if (! isset($allowedMimeExtensions[$detectedMime])) {
                 return redirect('/student/assignments')->with('flash', ['type' => 'danger', 'message' => 'Jenis file tidak diizinkan. Gunakan PDF, JPG, PNG, DOCX, PPTX, atau XLSX.']);
             }
         }
         $storedName = null;
         $originalName = null;
         if ($file) {
-            $storedName = Str::uuid()->toString().'.'.strtolower($file->getClientOriginalExtension());
-            $originalName = $file->getClientOriginalName();
+            $safeExtension = $allowedMimeExtensions[$detectedMime];
+            $storedName = Str::uuid()->toString().'.'.$safeExtension;
+            $originalName = basename($file->getClientOriginalName());
             Storage::disk('uploads')->putFileAs('', $file, $storedName);
         }
 
