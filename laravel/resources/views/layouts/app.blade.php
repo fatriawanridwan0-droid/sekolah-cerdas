@@ -106,6 +106,8 @@
           <a class="nav-link {{ request()->is('admin/organization*') ? 'active' : '' }}" href="/admin/organization"><span>Organisasi Kelas</span></a>
           @endif
         @endcan
+        <a class="nav-link {{ request()->is('admin/school-organizations') ? 'active' : '' }}" href="/admin/school-organizations"><span>Organisasi Sekolah</span></a>
+        <a class="nav-link {{ request()->is('admin/school-organizations/roster') ? 'active' : '' }}" href="/admin/school-organizations/roster"><span>Organisasi Siswa</span></a>
         @can('subjects.view')
           @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'admin.subjects', true))
           <a class="nav-link {{ request()->is('admin/subjects*') ? 'active' : '' }}" href="/admin/subjects"><span>Mata Pelajaran</span></a>
@@ -159,6 +161,9 @@
           @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'teacher.organization', true))
           <a class="nav-link {{ request()->is('teacher/organization*') ? 'active' : '' }}" href="/teacher/organization"><span>Organisasi Kelas</span></a>
           @endif
+        @endcan
+        @can('organization.view')
+          <a class="nav-link {{ request()->is('teacher/duty-schedules*') ? 'active' : '' }}" href="/teacher/duty-schedules"><span>Jadwal Piket</span></a>
         @endcan
 
         @can('attendance.view')
@@ -214,6 +219,7 @@
           <a class="nav-link {{ request()->is('student/organization*') ? 'active' : '' }}" href="/student/organization"><span>Organisasi</span></a>
           @endif
         @endcan
+        <a class="nav-link {{ request()->is('student/duty-schedule*') ? 'active' : '' }}" href="/student/duty-schedule"><span>Jadwal Piket</span></a>
 
         @can('grades.view')
           @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'student.grades', true))

@@ -30,7 +30,7 @@ class OrganizationController extends Controller
 
         $data = [];
         foreach ($elections as $e) {
-            $positions = $this->electionPositionData((int) $e->id);
+            $positions = $this->electionPositionData((int) $e->id, $classId);
             $myNominations = DB::table('org_nominations')
                 ->where('election_id', (int) $e->id)
                 ->where('student_id', $user->id)
@@ -44,7 +44,73 @@ class OrganizationController extends Controller
             ];
         }
 
-        return view('student.organization', ['elections' => $data]);
+        $schoolOrganizations = DB::table('school_organizations as o')
+            ->leftJoin('school_organization_memberships as m', function ($join) use ($user) {
+                $join->on('m.organization_id', '=', 'o.id')->where('m.student_id', '=', $user->id);
+            })
+            ->where('o.is_active', 1)
+            ->select('o.id', 'o.name', 'o.description', 'm.status as membership_status')
+            ->orderBy('o.name')
+            ->get();
+
+        return view('student.organization', ['elections' => $data, 'schoolOrganizations' => $schoolOrganizations]);
+    }
+
+    public function requestSchoolOrganization(Request $request)
+    {
+        $user = $request->user();
+        if (!$user || $user->role !== 'student') {
+            abort(403);
+        }
+        $data = $request->validate([
+            'organization_id' => ['required', 'integer', 'exists:school_organizations,id'],
+        ]);
+        $organization = DB::table('school_organizations')
+            ->where('id', (int) $data['organization_id'])
+            ->where('is_active', 1)
+            ->first();
+        if (!$organization) {
+            abort(404);
+        }
+
+        DB::transaction(function () use ($organization, $user) {
+            $membership = DB::table('school_organization_memberships')
+                ->where('organization_id', $organization->id)
+                ->where('student_id', $user->id)
+                ->lockForUpdate()
+                ->first();
+            if ($membership && in_array($membership->status, ['active', 'pending'], true)) {
+                return;
+            }
+            if ($membership) {
+                DB::table('school_organization_memberships')->where('id', $membership->id)->update([
+                    'status' => 'pending',
+                    'reviewed_by' => null,
+                    'reviewed_at' => null,
+                    'updated_at' => now(),
+                ]);
+                return;
+            }
+            DB::table('school_organization_memberships')->insert([
+                'organization_id' => $organization->id,
+                'student_id' => $user->id,
+                'status' => 'pending',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        });
+
+        $membershipStatus = DB::table('school_organization_memberships')
+            ->where('organization_id', $organization->id)
+            ->where('student_id', $user->id)
+            ->value('status');
+        if ($membershipStatus !== 'pending') {
+            return back()->with('flash', ['type' => 'warning', 'message' => 'Pendaftaran organisasi Anda sudah aktif atau sedang menunggu.']);
+        }
+
+        Audit::log($request, 'school_organization.enrollment_requested', 'school_organization', $organization->id, ['student_id' => $user->id]);
+
+        return back()->with('flash', ['type' => 'success', 'message' => 'Pendaftaran dikirim dan menunggu persetujuan admin.']);
     }
 
     // ---------- Submit pencalonan ----------
@@ -188,7 +254,7 @@ class OrganizationController extends Controller
 
     // ---------- Helper: data posisi & suara per pemilihan ----------
 
-    protected function electionPositionData(int $electionId)
+    protected function electionPositionData(int $electionId, int $classId)
     {
         $posIds = DB::table('org_nominations')
             ->where('election_id', $electionId)
@@ -198,7 +264,14 @@ class OrganizationController extends Controller
 
         $out = [];
         foreach ($posIds as $pid) {
-            $pos = DB::table('org_positions')->where('id', $pid)->first();
+            $pos = DB::table('org_positions as p')
+                ->leftJoin('org_class_positions as cp', function ($join) use ($classId) {
+                    $join->on('cp.position_id', '=', 'p.id')
+                        ->where('cp.class_id', '=', $classId);
+                })
+                ->where('p.id', $pid)
+                ->select('p.code', DB::raw('COALESCE(cp.name_override, p.name) as name'))
+                ->first();
             if (!$pos) {
                 continue;
             }

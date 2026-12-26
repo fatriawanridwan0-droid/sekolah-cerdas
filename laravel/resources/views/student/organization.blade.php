@@ -9,6 +9,34 @@
   </div>
 </div>
 
+<section class="panel" aria-labelledby="school-organizations-heading">
+  <div class="panel-head"><div><h2 id="school-organizations-heading">Organisasi sekolah</h2><p>Pilih organisasi yang Anda minati. Pendaftaran menunggu persetujuan admin.</p></div></div>
+  <div class="table-wrap"><table class="table">
+    <caption>Daftar organisasi sekolah dan status pendaftaran Anda</caption>
+    <thead><tr><th scope="col">Organisasi</th><th scope="col">Deskripsi</th><th scope="col">Status</th><th scope="col">Aksi</th></tr></thead>
+    <tbody>
+    @forelse($schoolOrganizations as $organization)
+      <tr>
+        <td>{{ $organization->name }}</td><td>{{ $organization->description ?? '-' }}</td>
+        <td>{{ $organization->membership_status === 'active' ? 'Terdaftar' : ($organization->membership_status === 'pending' ? 'Menunggu persetujuan' : ($organization->membership_status === 'rejected' ? 'Ditolak' : 'Belum mendaftar')) }}</td>
+        <td>
+          @if(!in_array($organization->membership_status, ['active', 'pending'], true))
+            <form method="post" action="/student/organization/enrollments">@csrf
+              <input type="hidden" name="organization_id" value="{{ $organization->id }}">
+              <button class="btn btn-primary btn-xs" type="submit">{{ $organization->membership_status === 'rejected' ? 'Ajukan lagi' : 'Daftar' }}</button>
+            </form>
+          @else
+            -
+          @endif
+        </td>
+      </tr>
+    @empty
+      <tr><td colspan="4" class="empty-cell">Belum ada organisasi yang dibuka untuk pendaftaran.</td></tr>
+    @endforelse
+    </tbody>
+  </table></div>
+</section>
+
 @if(count($elections) === 0)
   <div class="panel">
     <div class="panel-head"><div><h2>Tidak ada pemilihan</h2><p>Belum ada pemilihan untuk kelas Anda.</p></div></div>

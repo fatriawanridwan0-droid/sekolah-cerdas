@@ -16,6 +16,7 @@ use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\RosterController;
 use App\Http\Controllers\Admin\SchoolClassController;
+use App\Http\Controllers\Admin\SchoolOrganizationController;
 use App\Http\Controllers\Admin\SekolahController;
 use App\Http\Controllers\Admin\SubjectController;
 use App\Http\Controllers\Admin\TeachingAssignmentController;
@@ -71,6 +72,12 @@ Route::middleware(['auth', 'role:admin', 'permission:admin.access'])->prefix('ad
 
     Route::get('/timetable', [TimetableController::class, 'index']);
     Route::post('/timetable', [TimetableController::class, 'store']);
+
+    Route::get('/school-organizations', [SchoolOrganizationController::class, 'index']);
+    Route::post('/school-organizations', [SchoolOrganizationController::class, 'store']);
+    Route::post('/school-organizations/{id}/toggle', [SchoolOrganizationController::class, 'toggle']);
+    Route::post('/school-organizations/enrollments/{id}', [SchoolOrganizationController::class, 'reviewEnrollment']);
+    Route::get('/school-organizations/roster', [SchoolOrganizationController::class, 'roster']);
 
     Route::get('/announcements', [AnnouncementController::class, 'index']);
     Route::post('/announcements', [AnnouncementController::class, 'store']);
@@ -158,20 +165,23 @@ Route::middleware(['auth', 'role:admin', 'permission:admin.access'])->prefix('ad
     Route::get('/organization', [OrganizationController::class, 'index'])->middleware('permission:organization.view');
     Route::get('/organization/classes/{classId}', [OrganizationController::class, 'classDetail'])->middleware('permission:organization.view');
     Route::get('/organization/periods', [OrganizationController::class, 'periodsIndex'])->middleware('permission:organization.view');
-    Route::post('/organization/classes/{classId}/positions/{positionId}/toggle', [OrganizationController::class, 'togglePosition'])->middleware('permission:organization.manage');
-    Route::post('/organization/classes/{classId}/positions/{positionId}/assign', [OrganizationController::class, 'assignPosition'])->middleware('permission:organization.manage');
-    Route::post('/organization/classes/{classId}/positions/{positionId}/revoke', [OrganizationController::class, 'revokePosition'])->middleware('permission:organization.manage');
-    Route::post('/organization/periods', [OrganizationController::class, 'periodStore'])->middleware('permission:organization.manage');
-    Route::post('/organization/periods/{id}/activate', [OrganizationController::class, 'periodActivate'])->middleware('permission:organization.manage');
-    Route::post('/organization/periods/{id}/end', [OrganizationController::class, 'periodEnd'])->middleware('permission:organization.manage');
+    Route::post('/organization/classes/{classId}/positions/{positionId}/toggle', [OrganizationController::class, 'togglePosition'])->middleware('permission:organization.view');
+    Route::post('/organization/classes/{classId}/positions/{positionId}', [OrganizationController::class, 'updatePosition'])->middleware('permission:organization.view');
+    Route::post('/organization/classes/{classId}/positions/{positionId}/assign', [OrganizationController::class, 'assignPosition'])->middleware('permission:organization.view');
+    Route::post('/organization/classes/{classId}/positions/{positionId}/revoke', [OrganizationController::class, 'revokePosition'])->middleware('permission:organization.view');
+    Route::post('/organization/classes/{classId}/collaborators', [OrganizationController::class, 'inviteCollaborator'])->middleware('permission:organization.view');
+    Route::post('/organization/invitations/{invitationId}', [OrganizationController::class, 'respondToCollaboratorInvitation'])->middleware('permission:organization.view');
+    Route::post('/organization/periods', [OrganizationController::class, 'periodStore'])->middleware('permission:organization.view');
+    Route::post('/organization/periods/{id}/activate', [OrganizationController::class, 'periodActivate'])->middleware('permission:organization.view');
+    Route::post('/organization/periods/{id}/end', [OrganizationController::class, 'periodEnd'])->middleware('permission:organization.view');
 
     // Modul Organisasi — laporan (Fase 6)
     Route::get('/organization/report/{classId}', [OrganizationController::class, 'report'])->middleware('permission:organization.view');
 
     // Modul Organisasi — sekretaris (Fase 8)
     Route::get('/organization/sekretaris', [OrganizationController::class, 'sekretarisIndex'])->middleware('permission:organization.view');
-    Route::post('/organization/sekretaris/{classId}/assign', [OrganizationController::class, 'assignSekretaris'])->middleware('permission:organization.manage');
-    Route::post('/organization/sekretaris/{classId}/revoke', [OrganizationController::class, 'revokeSekretaris'])->middleware('permission:organization.manage');
+    Route::post('/organization/sekretaris/{classId}/assign', [OrganizationController::class, 'assignSekretaris'])->middleware('permission:organization.view');
+    Route::post('/organization/sekretaris/{classId}/revoke', [OrganizationController::class, 'revokeSekretaris'])->middleware('permission:organization.view');
 
     // Modul Kas & Pengeluaran (Fase 9)
     Route::get('/cash/expenditures', [\App\Http\Controllers\Student\CashController::class, 'expendituresIndex'])->middleware('permission:cash.expenditures.view');
@@ -181,10 +191,10 @@ Route::middleware(['auth', 'role:admin', 'permission:admin.access'])->prefix('ad
 
     // Modul Organisasi — pemilihan (Fase 5)
     Route::get('/organization/elections', [OrganizationController::class, 'electionsIndex'])->middleware('permission:organization.view');
-    Route::post('/organization/elections', [OrganizationController::class, 'createElection'])->middleware('permission:organization.poll.manage');
-    Route::post('/organization/elections/{id}/close', [OrganizationController::class, 'closeElection'])->middleware('permission:organization.poll.manage');
-    Route::post('/organization/elections/{id}/cancel', [OrganizationController::class, 'cancelElection'])->middleware('permission:organization.poll.manage');
-    Route::post('/organization/elections/{id}/approve', [OrganizationController::class, 'approve'])->middleware('permission:organization.poll.approve');
+    Route::post('/organization/elections', [OrganizationController::class, 'createElection'])->middleware('permission:organization.view');
+    Route::post('/organization/elections/{id}/close', [OrganizationController::class, 'closeElection'])->middleware('permission:organization.view');
+    Route::post('/organization/elections/{id}/cancel', [OrganizationController::class, 'cancelElection'])->middleware('permission:organization.view');
+    Route::post('/organization/elections/{id}/approve', [OrganizationController::class, 'approve'])->middleware('permission:organization.view');
 
 });
 

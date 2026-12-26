@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Models\Class as ClassModel;
 use App\Models\Organization\Election;
 use App\Models\Organization\OrganizationMembership;
+use App\Support\OrgService;
 use Illuminate\Support\Facades\DB;
 
 class OrganizationFeatureTest extends TestCase
@@ -42,10 +43,152 @@ class OrganizationFeatureTest extends TestCase
     /** Tes: Teacher dapat melihat daftar organisasi */
     public function test_teacher_can_view_organization_index()
     {
+        DB::table('classes')->where('id', $this->classRoom->id)
+            ->update(['homeroom_teacher_id' => $this->teacher->id]);
+
         $this->actingAs($this->teacher)
             ->get('/teacher/organization')
             ->assertStatus(200)
-            ->assertSee('Organisasi Kelas');
+            ->assertSee('Organisasi Kelas')
+            ->assertSee('X IPA');
+    }
+
+    public function test_teacher_can_invite_a_collaborator_who_must_accept_for_class_access()
+    {
+        DB::table('classes')->where('id', $this->classRoom->id)
+            ->update(['homeroom_teacher_id' => $this->teacher->id]);
+        $collaborator = User::factory()->role('teacher')->create();
+
+        $this->actingAs($this->teacher)
+            ->post("/teacher/organization/classes/{$this->classRoom->id}/collaborators", ['teacher_id' => $collaborator->id])
+            ->assertRedirect();
+        $invitationId = DB::table('class_teacher_access')
+            ->where('class_id', $this->classRoom->id)
+            ->where('teacher_id', $collaborator->id)
+            ->value('id');
+
+        $this->assertFalse(OrgService::isHomeroom((int) $collaborator->id, (int) $this->classRoom->id));
+        $this->actingAs($collaborator)
+            ->post("/teacher/organization/invitations/{$invitationId}", ['decision' => 'accept'])
+            ->assertRedirect('/teacher/organization');
+        $this->assertTrue(OrgService::isHomeroom((int) $collaborator->id, (int) $this->classRoom->id));
+    }
+
+    public function test_position_name_override_is_limited_to_one_class()
+    {
+        DB::table('classes')->where('id', $this->classRoom->id)
+            ->update(['homeroom_teacher_id' => $this->teacher->id]);
+        $position = DB::table('org_positions')->where('code', 'seksi_kebersihan')->first();
+
+        $this->actingAs($this->teacher)
+            ->post("/teacher/organization/classes/{$this->classRoom->id}/positions/{$position->id}", [
+                'name' => 'Tim Kebersihan',
+                'is_active' => 1,
+            ])
+            ->assertRedirect();
+
+        $this->assertSame(
+            'Tim Kebersihan',
+            DB::table('org_class_positions')
+                ->where('class_id', $this->classRoom->id)
+                ->where('position_id', $position->id)
+                ->value('name_override')
+        );
+        $this->assertSame('Seksi Kebersihan', DB::table('org_positions')->where('id', $position->id)->value('name'));
+    }
+
+    public function test_student_enrollment_requires_admin_approval()
+    {
+        $organizationId = DB::table('school_organizations')->insertGetId([
+            'tenant_id' => 1,
+            'name' => 'Klub Sains',
+            'is_active' => 1,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($this->siswa)
+            ->post('/student/organization/enrollments', ['organization_id' => $organizationId])
+            ->assertRedirect();
+        $membership = DB::table('school_organization_memberships')
+            ->where('organization_id', $organizationId)
+            ->where('student_id', $this->siswa->id)
+            ->first();
+        $this->assertSame('pending', $membership->status);
+
+        $this->actingAs($this->admin)
+            ->post("/admin/school-organizations/enrollments/{$membership->id}", ['decision' => 'approve'])
+            ->assertRedirect();
+        $this->assertSame('active', DB::table('school_organization_memberships')->where('id', $membership->id)->value('status'));
+    }
+
+    public function test_teacher_can_publish_a_weekly_duty_schedule_for_class_students()
+    {
+        DB::table('classes')->where('id', $this->classRoom->id)
+            ->update(['homeroom_teacher_id' => $this->teacher->id]);
+        DB::table('users')->where('id', $this->siswa->id)
+            ->update(['class_id' => $this->classRoom->id]);
+
+        $this->actingAs($this->teacher)
+            ->post('/teacher/duty-schedules', [
+                'class_id' => $this->classRoom->id,
+                'assignments' => [
+                    1 => [$this->siswa->id],
+                    2 => [$this->siswa->id],
+                    3 => [$this->siswa->id],
+                    4 => [$this->siswa->id],
+                    5 => [$this->siswa->id],
+                ],
+            ])
+            ->assertRedirect();
+
+        $schedule = DB::table('class_duty_schedules')
+            ->where('class_id', $this->classRoom->id)
+            ->where('status', 'published')
+            ->first();
+        $this->assertNotNull($schedule);
+        $this->assertDatabaseHas('class_duty_assignments', [
+            'schedule_id' => $schedule->id,
+            'day_of_week' => 1,
+            'student_id' => $this->siswa->id,
+        ]);
+    }
+
+    public function test_secretary_duty_schedule_requires_teacher_approval()
+    {
+        DB::table('classes')->where('id', $this->classRoom->id)
+            ->update(['homeroom_teacher_id' => $this->teacher->id]);
+        DB::table('users')->where('id', $this->siswa->id)
+            ->update(['class_id' => $this->classRoom->id]);
+        $secretaryPositionId = DB::table('org_positions')->where('code', 'sekretaris')->value('id');
+        DB::table('org_memberships')->insert([
+            'tenant_id' => 1,
+            'class_id' => $this->classRoom->id,
+            'position_id' => $secretaryPositionId,
+            'student_id' => $this->siswa->id,
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($this->siswa)
+            ->post('/student/duty-schedule', [
+                'assignments' => [
+                    1 => [$this->siswa->id],
+                    2 => [$this->siswa->id],
+                    3 => [$this->siswa->id],
+                    4 => [$this->siswa->id],
+                    5 => [$this->siswa->id],
+                ],
+            ])
+            ->assertRedirect();
+        $schedule = DB::table('class_duty_schedules')->where('class_id', $this->classRoom->id)->first();
+        $this->assertSame('pending', $schedule->status);
+
+        $this->actingAs($this->teacher)
+            ->post("/teacher/duty-schedules/{$schedule->id}/approve")
+            ->assertRedirect();
+        $this->assertSame('published', DB::table('class_duty_schedules')->where('id', $schedule->id)->value('status'));
     }
 
     /** Tes: Student dapat melihat halaman organisasi */

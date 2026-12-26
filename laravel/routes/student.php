@@ -3,6 +3,7 @@
 use App\Http\Controllers\Student\CashController;
 use App\Http\Controllers\Student\OrganizationController;
 use App\Http\Controllers\Student\StudentController;
+use App\Http\Controllers\Organization\DutyScheduleController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'role:student', 'permission:student.access'])->prefix('student')->group(function () {
@@ -31,4 +32,8 @@ Route::middleware(['auth', 'role:student', 'permission:student.access'])->prefix
     Route::get('/organization', [OrganizationController::class, 'index'])->middleware('permission:organization.view');
     Route::post('/organization/nominations', [OrganizationController::class, 'storeNomination'])->middleware('permission:organization.nomination.submit');
     Route::post('/organization/elections/{electionId}/vote', [OrganizationController::class, 'vote'])->middleware('permission:organization.poll.vote');
+    Route::post('/organization/enrollments', [OrganizationController::class, 'requestSchoolOrganization'])->middleware('permission:organization.view');
+
+    Route::get('/duty-schedule', [DutyScheduleController::class, 'studentIndex']);
+    Route::post('/duty-schedule', [DutyScheduleController::class, 'storeStudent']);
 });

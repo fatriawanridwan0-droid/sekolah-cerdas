@@ -2,7 +2,7 @@
 @section('title', 'Organisasi &amp; Tata Kelas')
 @section('content')
 @php
-    $basePath = url('/');
+    $basePath = request()->is('teacher/*') ? '/teacher' : '/admin';
     $memberIds = $members->pluck('student_id')->all();
     $canManageThisClass = $canManage && ($classAllowed ?? false);
 @endphp
@@ -14,6 +14,21 @@
     <p>Jabatan per kelas, keanggotaan, dan periode kegiatan.</p>
   </div>
 </div>
+
+@if($pendingInvitations->isNotEmpty())
+<div class="panel">
+  <div class="panel-head"><div><h2>Undangan kolaborator</h2><p>Terima undangan untuk mendapat akses organisasi kelas.</p></div></div>
+  @foreach($pendingInvitations as $invitation)
+    <div class="toolbar-form">
+      <span>{{ $invitation->inviter_name }} mengundang Anda ke kelas {{ $invitation->class_name }}.</span>
+      <form method="post" action="/teacher/organization/invitations/{{ $invitation->id }}">@csrf
+        <button class="btn btn-primary" type="submit" name="decision" value="accept">Terima</button>
+        <button class="btn btn-ghost" type="submit" name="decision" value="decline">Tolak</button>
+      </form>
+    </div>
+  @endforeach
+</div>
+@endif
 
 {{-- Katalog jabatan --}}
 <div class="panel">
@@ -66,7 +81,15 @@
         <td><span class="status {{ $pr->is_active ? 'status-on' : 'status-off' }}">{{ $pr->is_active ? 'Aktif' : 'Tidak aktif' }}</span></td>
         <td>
           @if($canManageThisClass)
-            <form method="post" action="{{ $basePath }}/organization/classes/{{ $classId }}/positions/{{ $pr->position_id }}/toggle">@csrf<button class="btn btn-light btn-xs" type="submit">Toggle</button></form>
+            <form method="post" action="{{ $basePath }}/organization/classes/{{ $classId }}/positions/{{ $pr->position_id }}" class="form-grid">@csrf
+              <label>Nama jabatan
+                <input type="text" name="name" value="{{ $pr->name }}" maxlength="100" required>
+              </label>
+              <label><input type="hidden" name="is_active" value="0">
+                <input type="checkbox" name="is_active" value="1" @checked($pr->is_active)> Aktif
+              </label>
+              <button class="btn btn-light btn-xs" type="submit">Simpan</button>
+            </form>
           @endif
         </td>
       </tr>
@@ -75,6 +98,39 @@
     @endforelse
   </tbody></table></div>
 </div>
+
+@if($canManageThisClass)
+<div class="panel">
+  <div class="panel-head"><div><h2>Undang kolaborator</h2><p>Guru harus menerima undangan sebelum dapat melihat dan mengelola organisasi kelas ini.</p></div></div>
+  @if($availableTeachers->isNotEmpty())
+    <form method="post" action="{{ $basePath }}/organization/classes/{{ $classId }}/collaborators" class="form-grid">@csrf
+      <label>Guru
+        <select name="teacher_id" required>
+          <option value="">Pilih guru</option>
+          @foreach($availableTeachers as $teacher)
+            <option value="{{ $teacher->id }}">{{ $teacher->identifier }} &middot; {{ $teacher->full_name }}</option>
+          @endforeach
+        </select>
+      </label>
+      <div class="form-actions align-end"><button class="btn btn-primary" type="submit">Kirim undangan</button></div>
+    </form>
+  @else
+    <p>Belum ada guru lain yang bisa diundang.</p>
+  @endif
+  @if($collaborators->isNotEmpty())
+    <h3>Kolaborator kelas</h3>
+    <div class="table-wrap"><table class="table">
+      <caption>Kolaborator kelas {{ $class->name }}</caption>
+      <thead><tr><th scope="col">Guru</th><th scope="col">Status undangan</th></tr></thead>
+      <tbody>
+      @foreach($collaborators as $collaborator)
+        <tr><td>{{ $collaborator->full_name }} ({{ $collaborator->identifier }})</td><td>{{ $collaborator->status === 'accepted' ? 'Aktif' : ucfirst($collaborator->status) }}</td></tr>
+      @endforeach
+      </tbody>
+    </table></div>
+  @endif
+</div>
+@endif
 
 <div class="panel">
   <div class="panel-head"><div><h2>Anggota Peran Aktif</h2><p>{{ $members->count() }} anggota.</p></div></div>

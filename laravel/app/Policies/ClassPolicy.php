@@ -3,6 +3,7 @@
 namespace App\Policies;
 
 use App\Models\User;
+use App\Support\OrgService;
 use Illuminate\Support\Facades\DB;
 
 class ClassPolicy
@@ -17,7 +18,7 @@ class ClassPolicy
         }
         if ($user->role === 'teacher') {
             return DB::table('teaching_assignments')->where('teacher_id', $user->id)->where('class_id', $class->id)->exists()
-                || DB::table('classes')->where('id', $class->id)->where('homeroom_teacher_id', $user->id)->exists();
+                || OrgService::isHomeroom((int) $user->id, (int) $class->id);
         }
         return false;
     }

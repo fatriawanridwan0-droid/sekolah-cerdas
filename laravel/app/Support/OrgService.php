@@ -15,12 +15,35 @@ class OrgService
 
     public static function isHomeroom(int $teacherId, int $classId): bool
     {
-        return DB::table('classes')->where('id', $classId)->where('homeroom_teacher_id', $teacherId)->exists();
+        return DB::table('classes as c')
+            ->where('c.id', $classId)
+            ->where(function ($query) use ($teacherId) {
+                $query->where('c.homeroom_teacher_id', $teacherId)
+                    ->orWhereExists(function ($assignment) use ($teacherId) {
+                        $assignment->selectRaw('1')
+                            ->from('class_teacher_access as cta')
+                            ->whereColumn('cta.class_id', 'c.id')
+                            ->where('cta.teacher_id', $teacherId)
+                            ->where('cta.status', 'accepted');
+                    });
+            })
+            ->exists();
     }
 
     public static function homeroomClasses(int $teacherId)
     {
-        return DB::table('classes')->where('homeroom_teacher_id', $teacherId)->orderBy('name')->get();
+        $linkedClassIds = DB::table('class_teacher_access')
+            ->where('teacher_id', $teacherId)
+            ->where('status', 'accepted')
+            ->pluck('class_id');
+
+        return DB::table('classes')
+            ->where(function ($query) use ($teacherId, $linkedClassIds) {
+                $query->where('homeroom_teacher_id', $teacherId)
+                    ->orWhereIn('id', $linkedClassIds);
+            })
+            ->orderBy('name')
+            ->get();
     }
 
     public static function activePeriodId(int $classId): ?int
@@ -31,7 +54,7 @@ class OrgService
 
     public static function hasActiveMembership(int $studentId, int $classId, string $positionCode): bool
     {
-        $pid = DB::table('org_positions')->where('code', $positionCode)->value('id');
+        $pid = self::positionIdByCode($positionCode);
         if (!$pid) {
             return false;
         }
@@ -42,6 +65,12 @@ class OrgService
             ->where(fn($q) => $q->whereNull('start_date')->orWhereDate('start_date', '<=', $today))
             ->where(fn($q) => $q->whereNull('end_date')->orWhereDate('end_date', '>=', $today))
             ->exists();
+    }
+
+    public static function positionIdByCode(string $positionCode): ?int
+    {
+        $id = DB::table('org_positions')->where('code', $positionCode)->value('id');
+        return $id ? (int) $id : null;
     }
 
     /**
@@ -140,18 +169,29 @@ class OrgService
 
     public static function classPositionRows(int $classId)
     {
-        return DB::table('org_class_positions as ocp')
-            ->join('org_positions as p', 'p.id', '=', 'ocp.position_id')
-            ->where('ocp.class_id', $classId)
+        return DB::table('org_positions as p')
+            ->leftJoin('org_class_positions as ocp', function ($join) use ($classId) {
+                $join->on('ocp.position_id', '=', 'p.id')->where('ocp.class_id', '=', $classId);
+            })
             ->orderBy('p.sort_order')
-            ->select('ocp.position_id', 'p.code', 'p.name', 'p.is_core', 'ocp.is_active')
+            ->select(
+                'p.id as position_id',
+                'p.code',
+                DB::raw('COALESCE(ocp.name_override, p.name) as name'),
+                'p.is_core',
+                DB::raw('COALESCE(ocp.is_active, p.is_core) as is_active')
+            )
             ->get();
     }
 
     public static function positionActiveForClass(int $classId, int $positionId): bool
     {
         $row = DB::table('org_class_positions')->where('class_id', $classId)->where('position_id', $positionId)->first();
-        return (bool) ($row && (bool) $row->is_active);
+        if ($row) {
+            return (bool) $row->is_active;
+        }
+
+        return (bool) DB::table('org_positions')->where('id', $positionId)->value('is_core');
     }
 
     public static function setPositionActive(int $classId, int $positionId, bool $isActive, ?int $actorId = null): void
