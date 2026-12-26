@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Teacher\CashApprovalController;
 use App\Http\Controllers\Teacher\TeacherController;
+use App\Http\Controllers\Organization\OrganizationController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'role:teacher', 'permission:teacher.access'])->prefix('teacher')->group(function () {
@@ -40,4 +41,15 @@ Route::middleware(['auth', 'role:teacher', 'permission:teacher.access'])->prefix
     Route::get('/submissions', [TeacherController::class, 'submissions'])->middleware('permission:submissions.grade');
     Route::get('/submissions/{id}/similarity', [TeacherController::class, 'submissionSimilarity'])->middleware('permission:submissions.grade');
     Route::post('/submissions/{id}/grade', [TeacherController::class, 'gradeSubmission'])->middleware('permission:submissions.grade');
+
+    // Modul Organisasi & Tata Kelas (posisi per kelas, keanggotaan, periode)
+    Route::get('/organization', [OrganizationController::class, 'index'])->middleware('permission:organization.view');
+    Route::get('/organization/classes/{classId}', [OrganizationController::class, 'classDetail'])->middleware('permission:organization.view');
+    Route::get('/organization/periods', [OrganizationController::class, 'periodsIndex'])->middleware('permission:organization.view');
+    Route::post('/organization/classes/{classId}/positions/{positionId}/toggle', [OrganizationController::class, 'togglePosition'])->middleware('permission:organization.manage');
+    Route::post('/organization/classes/{classId}/positions/{positionId}/assign', [OrganizationController::class, 'assignPosition'])->middleware('permission:organization.manage');
+    Route::post('/organization/classes/{classId}/positions/{positionId}/revoke', [OrganizationController::class, 'revokePosition'])->middleware('permission:organization.manage');
+    Route::post('/organization/periods', [OrganizationController::class, 'periodStore'])->middleware('permission:organization.manage');
+    Route::post('/organization/periods/{id}/activate', [OrganizationController::class, 'periodActivate'])->middleware('permission:organization.manage');
+    Route::post('/organization/periods/{id}/end', [OrganizationController::class, 'periodEnd'])->middleware('permission:organization.manage');
 });

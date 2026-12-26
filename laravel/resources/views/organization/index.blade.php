@@ -1,0 +1,169 @@
+@extends('layouts.app')
+@section('title', 'Organisasi &amp; Tata Kelas')
+@section('content')
+@php
+    $memberIds = $members->pluck('student_id')->all();
+    $canManageThisClass = $canManage && ($classAllowed ?? false);
+@endphp
+
+<div class="page-heading">
+  <div>
+    <div class="eyebrow">ORGANISASI KELAS</div>
+    <h1>Organisasi &amp; Tata Kelas</h1>
+    <p>Jabatan per kelas, keanggotaan, dan periode kegiatan.</p>
+  </div>
+</div>
+
+{{-- Katalog jabatan --}}
+<div class="panel">
+  <div class="panel-head"><div><h2>Jabatan</h2><p>{{ $positions->count() }} jabatan terdaftar.</p></div></div>
+  <div class="table-wrap"><table class="table"><thead><tr><th>Kode</th><th>Nama</th><th>Tipe</th></tr></thead><tbody>
+    @foreach($positions as $p)
+      <tr>
+        <td class="mono">{{ $p->code }}</td>
+        <td>{{ $p->name }}</td>
+        <td>
+          @if($p->is_core)
+            Inti
+          @else
+            Opsional
+          @endif
+        </td>
+      </tr>
+    @endforeach
+  </tbody></table></div>
+</div>
+
+{{-- Pilih kelas --}}
+<div class="panel">
+  <form method="get" action="{{ $basePath }}/organization" class="toolbar-form">
+    <label class="grow">Kelas
+      <select name="class_id" class="input-control">
+        @foreach($classes as $c)
+          <option value="{{ $c->id }}" @selected(request()->query('class_id') == $c->id)>{{ $c->name }}</option>
+        @endforeach
+      </select>
+    </label>
+    <div class="form-actions"><button class="btn btn-primary" type="submit">Tampilkan</button></div>
+  </form>
+</div>
+
+@if($class)
+<div class="panel">
+  <div class="panel-head"><div><h2>Kelas: {{ $class->name }}</h2><p>Jabatan per kelas ini.</p></div></div>
+  <div class="table-wrap"><table class="table"><thead><tr><th>Jabatan</th><th>Tipe</th><th>Status</th><th>Aksi</th></tr></thead><tbody>
+    @forelse($positionRows as $pr)
+      <tr>
+        <td>{{ $pr->name }} <span class="mono">{{ $pr->code }}</span></td>
+        <td>
+          @if($pr->is_core)
+            Inti
+          @else
+            Opsional
+          @endif
+        </td>
+        <td><span class="status {{ $pr->is_active ? 'status-on' : 'status-off' }}">{{ $pr->is_active ? 'Aktif' : 'Tidak aktif' }}</span></td>
+        <td>
+          @if($canManageThisClass)
+            <form method="post" action="{{ $basePath }}/organization/classes/{{ $classId }}/positions/{{ $pr->position_id }}/toggle">@csrf<button class="btn btn-light btn-xs" type="submit">Toggle</button></form>
+          @endif
+        </td>
+      </tr>
+    @empty
+      <tr><td colspan="4" class="empty-cell">Belum ada posisi untuk kelas ini.</td></tr>
+    @endforelse
+  </tbody></table></div>
+</div>
+
+<div class="panel">
+  <div class="panel-head"><div><h2>Anggota Peran Aktif</h2><p>{{ $members->count() }} anggota.</p></div></div>
+  <div class="table-wrap"><table class="table"><thead><tr><th>Siswa</th><th>Nomor Induk</th><th>Posisi</th><th>Aksi</th></tr></thead><tbody>
+    @forelse($members as $m)
+      <tr>
+        <td><b>{{ $m->full_name }}</b></td>
+        <td class="mono">{{ $m->identifier }}</td>
+        <td>{{ $m->name }} <span class="mono">{{ $m->code }}</span></td>
+        <td>
+          @if($canManageThisClass)
+            <form method="post" action="{{ $basePath }}/organization/classes/{{ $classId }}/positions/{{ $m->position_id }}/revoke">@csrf
+              <input type="hidden" name="student_user_id" value="{{ $m->student_id }}">
+              <input type="text" name="reason" placeholder="Alasan (opsional)">
+              <button class="btn btn-ghost btn-xs" type="submit">Cabut</button>
+            </form>
+          @endif
+        </td>
+      </tr>
+    @empty
+      <tr><td colspan="4" class="empty-cell">Belum ada anggota peran aktif.</td></tr>
+    @endforelse
+  </tbody></table></div>
+</div>
+@endif
+
+@if($canManageThisClass)
+<div class="panel">
+  <div class="panel-head"><div><h2>Tetapkan Jabatan</h2><p>Pilih posisi aktif lalu siswa anggota kelas.</p></div></div>
+  @foreach($positionRows as $pr)
+    @if($pr->is_active)
+      <form method="post" action="{{ $basePath }}/organization/classes/{{ $classId }}/positions/{{ $pr->position_id }}/assign" class="form-grid">@csrf
+        <input type="hidden" name="position_id" value="{{ $pr->position_id }}">
+        <label>Siswa
+          <select name="student_user_id" class="input-control" required>
+            <option value="">Pilih siswa</option>
+            @foreach($students as $s)
+              @if(!in_array($s->id, $memberIds))
+                <option value="{{ $s->id }}">{{ $s->full_name }} ({{ $s->identifier }})</option>
+              @endif
+            @endforeach
+          </select>
+        </label>
+        <label>Alasan (opsional)
+          <input type="text" name="reason" maxlength="255">
+        </label>
+        <div class="form-actions align-end"><button class="btn btn-primary" type="submit">Tetapkan</button></div>
+      </form>
+    @endif
+  @endforeach
+</div>
+@endif
+
+{{-- Periode kegiatan --}}
+<div class="panel">
+  <div class="panel-head"><div><h2>Periode Kegiatan</h2><p>{{ $periods->count() }} periode tercatat.</p></div></div>
+  @if($canManage && $classAllowed && $class)
+    <form method="post" action="{{ $basePath }}/organization/periods" class="form-grid">@csrf
+      <input type="hidden" name="class_id" value="{{ $classId }}">
+      <label>Nama
+        <input type="text" name="name" maxlength="120" placeholder="Periode 2026/2027">
+      </label>
+      <label>Tanggal mulai
+        <input type="date" name="start_date">
+      </label>
+      <label>Tanggal akhir
+        <input type="date" name="end_date">
+      </label>
+      <div class="form-actions align-end"><button class="btn btn-primary" type="submit">Buat (draft)</button></div>
+    </form>
+  @endif
+  <div class="table-wrap"><table class="table"><thead><tr><th>Periode</th><th>Kelas</th><th>Nama</th><th>Status</th><th>Aksi</th></tr></thead><tbody>
+    @forelse($periods as $p)
+      <tr>
+        <td class="mono">#{{ $p->id }}</td>
+        <td>{{ $p->class_name ?? ($class->name ?? '-') }}</td>
+        <td>{{ $p->name ?? '-' }}</td>
+        <td><span class="status {{ $p->status === 'active' ? 'status-on' : 'status-off' }}">{{ $p->status }}</span></td>
+        <td>
+          @if($canManage && $p->status === 'draft')
+            <form method="post" action="{{ $basePath }}/organization/periods/{{ $p->id }}/activate">@csrf<button class="btn btn-light btn-xs" type="submit">Aktifkan</button></form>
+          @endif
+          @if($canManage && $p->status === 'active')
+            <form method="post" action="{{ $basePath }}/organization/periods/{{ $p->id }}/end">@csrf<button class="btn btn-ghost btn-xs" type="submit">Akhiri</button></form>
+          @endif
+        </td>
+      </tr>
+    @empty
+      <tr><td colspan="5" class="empty-cell">Belum ada periode.</td></tr>
+    @endforelse
+  </tbody></table></div>
+</div>
+@endsection

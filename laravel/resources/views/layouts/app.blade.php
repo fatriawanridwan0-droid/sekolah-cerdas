@@ -101,6 +101,11 @@
           <a class="nav-link {{ request()->is('admin/class-roles*') ? 'active' : '' }}" href="/admin/class-roles"><span>Peran Siswa Kelas</span></a>
           @endif
         @endcan
+        @can('organization.view')
+          @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'admin.organization', true))
+          <a class="nav-link {{ request()->is('admin/organization*') ? 'active' : '' }}" href="/admin/organization"><span>Organisasi Kelas</span></a>
+          @endif
+        @endcan
         @can('subjects.view')
           @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'admin.subjects', true))
           <a class="nav-link {{ request()->is('admin/subjects*') ? 'active' : '' }}" href="/admin/subjects"><span>Mata Pelajaran</span></a>
@@ -149,6 +154,12 @@
         @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'teacher.dashboard', true))
         <a class="nav-link {{ request()->is('teacher') ? 'active' : '' }}" href="/teacher"><span>Dashboard</span></a>
         @endif
+
+        @can('organization.view')
+          @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'teacher.organization', true))
+          <a class="nav-link {{ request()->is('teacher/organization*') ? 'active' : '' }}" href="/teacher/organization"><span>Organisasi Kelas</span></a>
+          @endif
+        @endcan
 
         @can('attendance.view')
           @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'teacher.attendance', true))
