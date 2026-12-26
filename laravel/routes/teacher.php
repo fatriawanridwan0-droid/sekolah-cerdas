@@ -4,6 +4,7 @@ use App\Http\Controllers\Teacher\CashApprovalController;
 use App\Http\Controllers\Teacher\TeacherController;
 use App\Http\Controllers\Organization\OrganizationController;
 use App\Http\Controllers\Organization\DutyScheduleController;
+use App\Http\Controllers\StudentReports\StudentReportController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'role:teacher', 'permission:teacher.access'])->prefix('teacher')->group(function () {
@@ -68,4 +69,12 @@ Route::middleware(['auth', 'role:teacher', 'permission:teacher.access'])->prefix
     Route::post('/duty-schedules', [DutyScheduleController::class, 'storeTeacher'])->middleware('permission:organization.view');
     Route::post('/duty-schedules/{id}/approve', [DutyScheduleController::class, 'approve'])->middleware('permission:organization.view');
     Route::post('/duty-schedules/{id}/reject', [DutyScheduleController::class, 'reject'])->middleware('permission:organization.view');
+
+    Route::prefix('student-reports')->group(function () {
+        Route::get('/', [StudentReportController::class, 'index']);
+        Route::get('/{id}', [StudentReportController::class, 'show'])->whereNumber('id');
+        Route::post('/{id}/messages', [StudentReportController::class, 'message'])->whereNumber('id');
+        Route::post('/{id}/escalate', [StudentReportController::class, 'escalate'])->whereNumber('id');
+        Route::post('/{id}/resolve', [StudentReportController::class, 'resolve'])->whereNumber('id');
+    });
 });

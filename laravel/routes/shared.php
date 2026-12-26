@@ -5,6 +5,7 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\Shared\FileController;
 use App\Http\Controllers\Shared\GuideController;
 use App\Http\Controllers\Shared\ImpersonationController;
+use App\Http\Controllers\StudentReports\StudentReportController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth')->group(function () {
@@ -12,6 +13,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/account/change-password', [AccountController::class, 'update']);
 
     Route::get('/files/{filename}', [FileController::class, 'show']);
+    Route::get('/reports/attachments/{attachmentId}', [StudentReportController::class, 'attachment'])->whereNumber('attachmentId');
     Route::get('/guide/pdf', [GuideController::class, 'pdf']);
 
     Route::post('/impersonate/stop', [ImpersonationController::class, 'stop']);

@@ -138,6 +138,9 @@
           <a class="nav-link {{ request()->is('admin/reports*') ? 'active' : '' }}" href="/admin/reports"><span>Laporan</span></a>
           @endif
         @endcan
+        @can('organization.report.view_sensitive')
+          <a class="nav-link {{ request()->is('admin/student-reports*') ? 'active' : '' }}" href="/admin/student-reports"><span>Pelaporan Siswa</span></a>
+        @endcan
         @can('announcements.view')
           @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'admin.announcements', true))
           <a class="nav-link {{ request()->is('admin/announcements*') ? 'active' : '' }}" href="/admin/announcements"><span>Pengumuman</span></a>
@@ -165,6 +168,7 @@
         @can('organization.view')
           <a class="nav-link {{ request()->is('teacher/duty-schedules*') ? 'active' : '' }}" href="/teacher/duty-schedules"><span>Jadwal Piket</span></a>
         @endcan
+        <a class="nav-link {{ request()->is('teacher/student-reports*') ? 'active' : '' }}" href="/teacher/student-reports"><span>Pelaporan Siswa</span></a>
 
         @can('attendance.view')
           @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'teacher.attendance', true))
@@ -220,6 +224,7 @@
           @endif
         @endcan
         <a class="nav-link {{ request()->is('student/duty-schedule*') ? 'active' : '' }}" href="/student/duty-schedule"><span>Jadwal Piket</span></a>
+        <a class="nav-link {{ request()->is('student/reports*') ? 'active' : '' }}" href="/student/reports"><span>Pelaporan Siswa</span></a>
 
         @can('grades.view')
           @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'student.grades', true))

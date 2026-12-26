@@ -4,6 +4,7 @@ use App\Http\Controllers\Student\CashController;
 use App\Http\Controllers\Student\OrganizationController;
 use App\Http\Controllers\Student\StudentController;
 use App\Http\Controllers\Organization\DutyScheduleController;
+use App\Http\Controllers\StudentReports\StudentReportController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'role:student', 'permission:student.access'])->prefix('student')->group(function () {
@@ -36,4 +37,15 @@ Route::middleware(['auth', 'role:student', 'permission:student.access'])->prefix
 
     Route::get('/duty-schedule', [DutyScheduleController::class, 'studentIndex']);
     Route::post('/duty-schedule', [DutyScheduleController::class, 'storeStudent']);
+
+    Route::prefix('reports')->group(function () {
+        Route::get('/', [StudentReportController::class, 'index']);
+        Route::get('/create', [StudentReportController::class, 'create']);
+        Route::post('/', [StudentReportController::class, 'store']);
+        Route::get('/{id}', [StudentReportController::class, 'show'])->whereNumber('id');
+        Route::post('/{id}/messages', [StudentReportController::class, 'message'])->whereNumber('id');
+        Route::post('/{id}/appeals', [StudentReportController::class, 'appeal'])->whereNumber('id');
+        Route::post('/{id}/continue', [StudentReportController::class, 'continue'])->whereNumber('id');
+        Route::post('/{id}/close', [StudentReportController::class, 'close'])->whereNumber('id');
+    });
 });

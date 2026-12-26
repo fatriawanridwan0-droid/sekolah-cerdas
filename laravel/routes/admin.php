@@ -23,6 +23,7 @@ use App\Http\Controllers\Admin\TeachingAssignmentController;
 use App\Http\Controllers\Admin\TimetableController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Organization\OrganizationController;
+use App\Http\Controllers\StudentReports\StudentReportController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'role:admin', 'permission:admin.access'])->prefix('admin')->group(function () {
@@ -128,6 +129,16 @@ Route::middleware(['auth', 'role:admin', 'permission:admin.access'])->prefix('ad
     Route::get('/queue-settings', [QueueSettingsController::class, 'index']);
     Route::post('/queue-settings', [QueueSettingsController::class, 'update']);
     Route::post('/queue-settings/runs/{id}/retry', [QueueSettingsController::class, 'retry']);
+
+    Route::middleware('permission:organization.report.view_sensitive')->prefix('student-reports')->group(function () {
+        Route::get('/', [StudentReportController::class, 'index']);
+        Route::get('/{id}', [StudentReportController::class, 'show'])->whereNumber('id');
+        Route::post('/{id}/messages', [StudentReportController::class, 'message'])->whereNumber('id');
+        Route::post('/{id}/escalate', [StudentReportController::class, 'escalate'])->whereNumber('id');
+        Route::post('/{id}/resolve', [StudentReportController::class, 'resolve'])->whereNumber('id');
+    });
+    Route::get('/student-reports/settings', [StudentReportController::class, 'settings']);
+    Route::post('/student-reports/settings', [StudentReportController::class, 'updateSettings']);
 
     // [LEGACY/DUPLIKAT] Modul Data User - kanonik: /admin/users (Keputusan Fase 0/1)
 
