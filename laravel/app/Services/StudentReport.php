@@ -22,6 +22,8 @@ class StudentReport
         $attendance = DB::table('attendance_records as ar')
             ->join('attendance_sessions as s', 's.id', '=', 'ar.session_id')
             ->where('ar.student_id', $studentId)
+            ->where(function($w){ $w->where('s.confirmation_status','confirmed')->orWhereNull('s.confirmation_status'); })
+            ->where(function($w){ $w->where('ar.approval_status','confirmed')->orWhereNull('ar.approval_status'); })
             ->groupBy('ar.status')->select('ar.status', DB::raw('COUNT(*) as total'))->get();
 
         $rawScores = DB::table('grades as g')->join('subjects as s', 's.id', '=', 'g.subject_id')

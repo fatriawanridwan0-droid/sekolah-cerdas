@@ -43,6 +43,22 @@ class FileController extends Controller
         if (! Storage::disk('uploads')->exists($filename)) {
             abort(404);
         }
+        $ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+        $inlineImageMimes = [
+            'jpg' => 'image/jpeg',
+            'jpeg' => 'image/jpeg',
+            'png' => 'image/png',
+            'gif' => 'image/gif',
+            'webp' => 'image/webp',
+        ];
+        $wantsInline = $request->boolean('inline') || $request->query('inline') === '1';
+        if ($wantsInline && isset($inlineImageMimes[$ext])) {
+            $path = Storage::disk('uploads')->path($filename);
+            return response()->file($path, [
+                'Content-Type' => $inlineImageMimes[$ext],
+                'Content-Disposition' => 'inline; filename="'.addslashes($filename).'"',
+            ]);
+        }
         return Storage::disk('uploads')->download($filename);
     }
 }

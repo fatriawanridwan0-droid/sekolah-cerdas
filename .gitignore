@@ -35,3 +35,9 @@ docs/*.pdf
 *.log
 .DS_Store
 Thumbs.db
+
+# Security tool binaries & scan artifacts (local/project-scoped)
+tools/security/_downloads/
+tools/security/_reports/
+tools/security/gitleaks/
+tools/security/trivy/

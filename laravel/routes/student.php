@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Student\CashController;
 use App\Http\Controllers\Student\StudentController;
 use Illuminate\Support\Facades\Route;
 
@@ -15,4 +16,13 @@ Route::middleware(['auth', 'role:student', 'permission:student.access'])->prefix
     Route::get('/report', [StudentController::class, 'report'])->middleware('permission:report_cards.view');
     Route::get('/report/print', [StudentController::class, 'reportPrint'])->middleware('permission:report_cards.view');
     Route::get('/report/pdf', [StudentController::class, 'reportPdf'])->middleware('permission:report_cards.export_pdf');
+
+    Route::get('/class-attendance', [StudentController::class, 'classAttendance'])->name('student.class-attendance');
+    Route::post('/class-attendance', [StudentController::class, 'submitClassAttendance'])->name('student.class-attendance.submit');
+
+    Route::get('/cash', [CashController::class, 'index'])->name('student.cash');
+    Route::get('/cash/export', [CashController::class, 'export'])->name('student.cash.export');
+    Route::post('/cash/plans', [CashController::class, 'storePlan'])->name('student.cash.plans.store');
+    Route::post('/cash/charges/{chargeId}/paid', [CashController::class, 'markPaid'])->name('student.cash.charges.paid');
+    Route::post('/cash/charges/{chargeId}/unpaid', [CashController::class, 'markUnpaid'])->name('student.cash.charges.unpaid');
 });

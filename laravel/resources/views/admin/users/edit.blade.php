@@ -31,8 +31,18 @@
     </div>
     <input type="hidden" name="professions_present" value="1">
   </div>
+  <div class="span-2">
+    <h3>Group (per user)</h3>
+    <p class="small muted" style="margin-bottom:10px;">Centang group untuk user ini. Pengaturan ini berlaku hanya untuk user ini (sinkron saat disimpan).</p>
+    <div class="form-grid">
+    @foreach ($groups as $g)
+      <label class="check-label"><input type="checkbox" name="group_ids[]" value="{{ $g->id }}" @checked(in_array((int) $g->id, $assignedGroupIds, true))> <span>{{ $g->nama }} <small class="mono">{{ $g->code ?? '-' }}</small></span></label>
+    @endforeach
+    </div>
+    <input type="hidden" name="groups_present" value="1">
+  </div>
 @else
-  <div class="span-2"><p class="small muted">Role dan profesi hanya dapat diubah oleh Super Admin.</p></div>
+  <div class="span-2"><p class="small muted">Role, profesi, dan group hanya dapat diubah oleh Super Admin.</p></div>
 @endif
 <div class="form-actions"><button class="btn btn-primary">Simpan Perubahan</button><a class="btn btn-ghost" href="/admin/users">Batal</a></div></form>
 <p class="small muted">Mengubah kelas siswa akan mengakhiri sesi login lamanya agar data kelas langsung berlaku.</p></div>

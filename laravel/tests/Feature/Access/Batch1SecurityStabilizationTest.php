@@ -362,16 +362,17 @@ class Batch1SecurityStabilizationTest extends TestCase
         $sa = $this->makeUserWithRole('admin', 'super_admin');
         $userCountBefore = DB::table('users')->count();
 
+        // Route legacy /admin/data-kelas & /admin/data-user sengaja dihapus (Fase 0/1, kanonik: /admin/classes & /admin/users).
         $this->actingAs($sa)->post('/admin/data-kelas', [
             'nama' => 'Kelas Palsu',
-        ])->assertRedirect('/admin/classes');
+        ])->assertStatus(404);
         $this->actingAs($sa)->put("/admin/data-kelas/{$sa->id}", [
             'nama' => 'Hijack SA',
-        ])->assertRedirect('/admin/classes');
+        ])->assertStatus(404);
         $this->actingAs($sa)->post('/admin/data-user', [
             'nama' => 'User Palsu',
             'nip_nis_nik_kk' => '123456',
-        ])->assertRedirect('/admin/users');
+        ])->assertStatus(404);
 
         $this->assertSame($userCountBefore, DB::table('users')->count());
         $this->assertSame('admin', DB::table('users')->where('id', $sa->id)->value('role'));
@@ -382,7 +383,7 @@ class Batch1SecurityStabilizationTest extends TestCase
     {
         $admin = $this->makeUserWithRole('admin', 'admin_sekolah');
         $this->actingAs($admin)->get('/admin/sekolah')->assertStatus(403);
-        $this->actingAs($admin)->get('/admin/roll')->assertStatus(403);
+        $this->actingAs($admin)->get('/admin/roles')->assertStatus(403);
         $this->actingAs($admin)->get('/admin/group')->assertStatus(403);
         $this->actingAs($admin)->get('/admin/menu')->assertStatus(403);
     }

@@ -1,23 +1,42 @@
 <?php
 
+use App\Http\Controllers\Teacher\CashApprovalController;
 use App\Http\Controllers\Teacher\TeacherController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'role:teacher', 'permission:teacher.access'])->prefix('teacher')->group(function () {
     Route::get('/', [TeacherController::class, 'dashboard']);
     Route::get('/attendance', [TeacherController::class, 'attendanceIndex'])->middleware('permission:attendance.view');
+    Route::get('/attendance-approvals', [TeacherController::class, 'attendanceApprovals'])->middleware('permission:attendance.view');
+    Route::get('/attendance-approvals/{sessionId}', [TeacherController::class, 'attendanceApprovalDetail'])->middleware('permission:attendance.view');
+    Route::post('/attendance-approvals/{sessionId}/approve', [TeacherController::class, 'approveAttendance'])->middleware('permission:attendance.update');
+    Route::post('/attendance-approvals/{sessionId}/reject', [TeacherController::class, 'rejectAttendance'])->middleware('permission:attendance.update');
+    Route::post('/attendance-approvals/{sessionId}/records/{recordId}/approve', [TeacherController::class, 'approveAttendanceRecord'])->middleware('permission:attendance.update');
+    Route::post('/attendance-approvals/{sessionId}/records/{recordId}/reject', [TeacherController::class, 'rejectAttendanceRecord'])->middleware('permission:attendance.update');
+
+    Route::get('/cash-approvals', [CashApprovalController::class, 'index'])->middleware('permission:teacher.access');
+    Route::post('/cash-approvals/{id}/approve', [CashApprovalController::class, 'approve'])->middleware('permission:teacher.access');
+    Route::post('/cash-approvals/{id}/reject', [CashApprovalController::class, 'reject'])->middleware('permission:teacher.access');
 
     Route::get('/attendance/{classId}', [TeacherController::class, 'attendance'])->middleware('permission:attendance.view');
     Route::post('/attendance/{classId}', [TeacherController::class, 'saveAttendance'])->middleware('permission:attendance.create,attendance.update');
     Route::post('/attendance/{classId}/delete', [TeacherController::class, 'destroyAttendance'])->middleware('permission:attendance.delete');
 
     Route::get('/assignments', [TeacherController::class, 'assignments'])->middleware('permission:assignments.view');
+    Route::get('/assignments/import', [TeacherController::class, 'importAssignment'])->middleware('permission:assignments.create');
+    Route::post('/assignments/import/preview', [TeacherController::class, 'previewImportAssignment'])->middleware('permission:assignments.create');
     Route::post('/assignments', [TeacherController::class, 'storeAssignment'])->middleware('permission:assignments.create');
+    Route::get('/assignments/{id}', [TeacherController::class, 'showAssignment'])->middleware('permission:assignments.view');
+    Route::get('/assignments/{id}/edit', [TeacherController::class, 'editAssignment'])->middleware('permission:assignments.update');
+    Route::post('/assignments/{id}/update', [TeacherController::class, 'updateAssignment'])->middleware('permission:assignments.update');
+    Route::get('/assignments/{id}/regrade', [TeacherController::class, 'regradeAssignment'])->middleware('permission:submissions.grade');
+    Route::post('/assignments/{id}/regrade', [TeacherController::class, 'applyRegrade'])->middleware('permission:submissions.grade');
     Route::post('/assignments/{id}/delete', [TeacherController::class, 'destroyAssignment'])->middleware('permission:assignments.delete');
 
     Route::get('/gradebook', [TeacherController::class, 'gradebook'])->middleware('permission:grades.view');
     Route::post('/gradebook', [TeacherController::class, 'storeGrades'])->middleware('permission:grades.create,grades.update');
 
     Route::get('/submissions', [TeacherController::class, 'submissions'])->middleware('permission:submissions.grade');
+    Route::get('/submissions/{id}/similarity', [TeacherController::class, 'submissionSimilarity'])->middleware('permission:submissions.grade');
     Route::post('/submissions/{id}/grade', [TeacherController::class, 'gradeSubmission'])->middleware('permission:submissions.grade');
 });

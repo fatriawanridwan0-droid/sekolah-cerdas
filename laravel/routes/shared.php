@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Auth\AccountController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\Shared\FileController;
 use App\Http\Controllers\Shared\GuideController;
 use App\Http\Controllers\Shared\ImpersonationController;
@@ -15,6 +16,12 @@ Route::middleware('auth')->group(function () {
 
     Route::post('/impersonate/stop', [ImpersonationController::class, 'stop']);
     Route::post('/impersonate/{id}', [ImpersonationController::class, 'start'])->whereNumber('id');
+
+    Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::get('/notifications/unread-count', [NotificationController::class, 'unreadCount'])->name('notifications.unread-count');
+    Route::get('/notifications/recent', [NotificationController::class, 'recent'])->name('notifications.recent');
+    Route::post('/notifications/{id}/read', [NotificationController::class, 'markRead'])->name('notifications.read');
+    Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead'])->name('notifications.read-all');
 });
 
 

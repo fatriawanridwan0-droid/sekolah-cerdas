@@ -4,8 +4,8 @@ use App\Http\Controllers\Admin\AcademicYearController;
 use App\Http\Controllers\Admin\AccountTypeController;
 use App\Http\Controllers\Admin\AdminController;
 use App\Http\Controllers\Admin\AnnouncementController;
-use App\Http\Controllers\Admin\DataKelasController;
-use App\Http\Controllers\Admin\DataUserController;
+use App\Http\Controllers\Admin\ClassRoleController;
+use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\FamilyController;
 use App\Http\Controllers\Admin\GroupController;
 use App\Http\Controllers\Admin\MenuController;
@@ -13,7 +13,6 @@ use App\Http\Controllers\Admin\ProfessionController;
 use App\Http\Controllers\Admin\PromotionController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\RoleController;
-use App\Http\Controllers\Admin\RollController;
 use App\Http\Controllers\Admin\RosterController;
 use App\Http\Controllers\Admin\SchoolClassController;
 use App\Http\Controllers\Admin\SekolahController;
@@ -31,6 +30,7 @@ Route::middleware(['auth', 'role:admin', 'permission:admin.access'])->prefix('ad
     Route::get('/users/export', [UserController::class, 'export']);
     Route::get('/families/lookup', [FamilyController::class, 'lookup'])->middleware('permission:users.view,users.update');
     Route::post('/families/{id}', [FamilyController::class, 'update'])->middleware('permission:users.update');
+    Route::get('/users/{id}/detail', [UserController::class, 'show'])->name('admin.users.detail');
     Route::get('/users/{id}/edit', [UserController::class, 'edit']);
     Route::get('/users/{id}/report', [ReportController::class, 'student']);
     Route::get('/users/{id}/report/pdf', [ReportController::class, 'studentPdf']);
@@ -72,6 +72,13 @@ Route::middleware(['auth', 'role:admin', 'permission:admin.access'])->prefix('ad
 
     Route::get('/announcements', [AnnouncementController::class, 'index']);
     Route::post('/announcements', [AnnouncementController::class, 'store']);
+
+    Route::get('/audit-logs', [AuditLogController::class, 'index'])->name('admin.audit-logs');
+    Route::get('/audit-logs/{id}', [AuditLogController::class, 'show'])->name('admin.audit-logs.show');
+
+    Route::get('/class-roles', [ClassRoleController::class, 'index'])->name('admin.class-roles');
+    Route::post('/class-roles', [ClassRoleController::class, 'store'])->name('admin.class-roles.store');
+    Route::post('/class-roles/{id}/delete', [ClassRoleController::class, 'destroy'])->name('admin.class-roles.destroy');
     Route::get('/announcements/{id}/edit', [AnnouncementController::class, 'edit']);
     Route::post('/announcements/{id}/edit', [AnnouncementController::class, 'update']);
     Route::post('/announcements/{id}/delete', [AnnouncementController::class, 'destroy']);
@@ -109,22 +116,11 @@ Route::middleware(['auth', 'role:admin', 'permission:admin.access'])->prefix('ad
     });
 
     // [LEGACY/DUPLIKAT] Modul Data User - kanonik: /admin/users (Keputusan Fase 0/1)
-    Route::get('/data-user', [DataUserController::class, 'index'])->middleware('permission:users.view,users.update')->name('admin.data-user');
-    Route::post('/data-user', [DataUserController::class, 'store'])->middleware('permission:users.create');
-    Route::get('/data-user/{id}/edit', [DataUserController::class, 'edit'])->middleware('permission:users.update');
-    Route::put('/data-user/{id}', [DataUserController::class, 'update'])->middleware('permission:users.update');
 
     // [LEGACY/DUPLIKAT] Modul Data Kelas - kanonik: /admin/classes (Keputusan Fase 0/1)
-    Route::get('/data-kelas', [DataKelasController::class, 'index'])->middleware('permission:classes.view,classes.update')->name('admin.data-kelas');
-    Route::post('/data-kelas', [DataKelasController::class, 'store'])->middleware('permission:classes.create');
-    Route::get('/data-kelas/{id}/edit', [DataKelasController::class, 'edit'])->middleware('permission:classes.update');
-    Route::put('/data-kelas/{id}', [DataKelasController::class, 'update'])->middleware('permission:classes.update');
 
     // [LEGACY/DUPLIKAT ISTILAH] Modul Roll - kanonik istilah: Role (/admin/roles) (Keputusan Fase 0/1)
     Route::middleware('permission:system.roles.manage')->group(function () {
-        Route::get('/roll', [RollController::class, 'index'])->name('admin.roll');
-        Route::post('/roll', [RollController::class, 'store']);
-        Route::delete('/roll/{id}', [RollController::class, 'destroy']);
     });
 
     // Modul Group (Lapis 2/3 - akses & visibilitas menu): admin_sekolah + Super Admin
@@ -152,6 +148,7 @@ Route::middleware(['auth', 'role:admin', 'permission:admin.access'])->prefix('ad
     });
 
 });
+
 
 
 

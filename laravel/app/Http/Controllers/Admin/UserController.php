@@ -67,6 +67,15 @@ class UserController extends Controller
         $canImpersonate = $permissions->isSuperAdmin($request->user());
         $superAdminIds = DB::table('user_roles')->join('roles', 'roles.id', '=', 'user_roles.role_id')
             ->where('roles.code', 'super_admin')->pluck('user_roles.user_id')->map(fn ($v) => (int) $v)->all();
+        $userIds = $users->getCollection()->pluck('id')->map(fn ($v) => (int) $v)->all();
+        $userGroups = empty($userIds)
+            ? collect()
+            : DB::table('group_user as gu')
+                ->join('groups as g', 'g.id', '=', 'gu.group_id')
+                ->whereIn('gu.user_id', $userIds)
+                ->orderBy('g.nama')
+                ->get(['gu.user_id', 'g.id', 'g.nama', 'g.code'])
+                ->groupBy('user_id');
         $professions = DB::table('professions')->where('is_active', 1)->orderBy('name')->get();
         $classes = DB::table('classes as c')->join('levels as l', 'l.id', '=', 'c.level_id')
             ->join('academic_years as ay', 'ay.id', '=', 'c.academic_year_id')
@@ -77,7 +86,7 @@ class UserController extends Controller
         $roleCodes = DB::table('roles')->where('is_active', 1)->orderBy('level', 'desc')->pluck('code')->all();
         return view('admin.users.index', compact(
             'users', 'q', 'role', 'status', 'canImpersonate', 'superAdminIds',
-            'professions', 'classes', 'accountTypes', 'roleCodes'
+            'professions', 'classes', 'accountTypes', 'roleCodes', 'userGroups'
         ));
     }
 
@@ -401,6 +410,51 @@ class UserController extends Controller
         return redirect('/admin/users')->with('flash', ['type' => 'success', 'message' => "Akun {$validated['role']} berhasil dibuat. Berikan password sementara secara aman kepada pengguna."]);
     }
 
+    public function show(Request $request, $id)
+    {
+        $user = DB::table('users as u')
+            ->leftJoin('classes as c', 'c.id', '=', 'u.class_id')
+            ->leftJoin('levels as l', 'l.id', '=', 'c.level_id')
+            ->leftJoin('academic_years as ay', 'ay.id', '=', 'c.academic_year_id')
+            ->where('u.id', (int) $id)
+            ->select('u.*', 'c.name as class_name', 'l.code as level_code', 'ay.name as year_name')
+            ->first();
+        if (! $user) {
+            if ($request->expectsJson()) return response()->json(['message' => 'Pengguna tidak ditemukan.'], 404);
+            return redirect('/admin/users')->with('flash', ['type' => 'danger', 'message' => 'Pengguna tidak ditemukan.']);
+        }
+        $person = DB::table('person_profiles')->where('user_id', $user->id)->first();
+        $studentProfile = DB::table('student_profiles')->where('user_id', $user->id)->first();
+        $staffProfile = DB::table('staff_profiles')->where('user_id', $user->id)->first();
+        $families = DB::table('family_members as fm')
+            ->join('families as f', 'f.id', '=', 'fm.family_id')
+            ->where('fm.user_id', $user->id)
+            ->select('fm.relation', 'f.no_kk', 'f.alamat', 'f.rt', 'f.rw', 'f.kelurahan', 'f.kecamatan', 'f.kabupaten_kota', 'f.provinsi')
+            ->get();
+        $roles = DB::table('user_roles as ur')->join('roles as r','r.id','=','ur.role_id')->where('ur.user_id',$user->id)->orderBy('r.name')->get(['r.code','r.name','r.data_scope']);
+        $professions = DB::table('user_professions as up')->join('professions as p','p.id','=','up.profession_id')->where('up.user_id',$user->id)->orderBy('p.name')->get(['p.code','p.name','p.form_kind','up.is_active']);
+        $groups = DB::table('group_user as gu')->join('groups as g','g.id','=','gu.group_id')->where('gu.user_id',$user->id)->orderBy('g.nama')->get(['g.code','g.nama','g.group_level']);
+        $classRoles = DB::table('class_student_roles as csr')->join('classes as c','c.id','=','csr.class_id')->leftJoin('levels as l','l.id','=','c.level_id')->where('csr.student_user_id',$user->id)->select('csr.role_type','csr.status','c.name as class_name','l.code as level_code')->get();
+        $registry = DB::table('student_registry')->where('user_id', $user->id)->first();
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'user' => $user,
+                'person' => $person,
+                'student_profile' => $studentProfile,
+                'staff_profile' => $staffProfile,
+                'families' => $families,
+                'roles' => $roles,
+                'professions' => $professions,
+                'groups' => $groups,
+                'class_roles' => $classRoles,
+                'registry' => $registry,
+            ]);
+        }
+
+        return view('admin.users.detail', compact('user','person','studentProfile','staffProfile','families','roles','professions','groups','classRoles','registry'));
+    }
+
     public function edit($id)
     {
         $user = User::find((int) $id);
@@ -415,9 +469,11 @@ class UserController extends Controller
         $canManageRoles = Gate::allows('system.roles.manage');
         $roles = $canManageRoles ? DB::table('roles')->orderByDesc('level')->orderBy('name')->get() : collect();
         $professions = $canManageRoles ? DB::table('professions')->where('is_active', 1)->orderBy('name')->get() : collect();
+        $groups = $canManageRoles ? DB::table('groups')->orderBy('nama')->get(['id', 'code', 'nama', 'group_level']) : collect();
         $assignedRoleIds = DB::table('user_roles')->where('user_id', $user->id)->pluck('role_id')->map(fn ($v) => (int) $v)->all();
         $assignedProfessionIds = DB::table('user_professions')->where('user_id', $user->id)->pluck('profession_id')->map(fn ($v) => (int) $v)->all();
-        return view('admin.users.edit', compact('user', 'classes', 'canManageRoles', 'roles', 'professions', 'assignedRoleIds', 'assignedProfessionIds'));
+        $assignedGroupIds = DB::table('group_user')->where('user_id', $user->id)->pluck('group_id')->map(fn ($v) => (int) $v)->all();
+        return view('admin.users.edit', compact('user', 'classes', 'canManageRoles', 'roles', 'professions', 'groups', 'assignedRoleIds', 'assignedProfessionIds', 'assignedGroupIds'));
     }
 
     public function update(UpdateUserRequest $request, $id)
@@ -429,8 +485,8 @@ class UserController extends Controller
         }
         $this->authorize('update', $user);
         $canManageRoles = Gate::allows('system.roles.manage');
-        if (! $canManageRoles && ($request->has('roles_present') || $request->has('professions_present'))) {
-            abort(403, 'Hanya Super Admin yang dapat mengubah role atau profesi.');
+        if (! $canManageRoles && ($request->has('roles_present') || $request->has('professions_present') || $request->has('groups_present'))) {
+            abort(403, 'Hanya Super Admin yang dapat mengubah role, profesi, atau group.');
         }
         $data = $request->validated();
         $email = $data['email'] ? mb_strtolower($data['email']) : null;
@@ -442,11 +498,12 @@ class UserController extends Controller
         }
         $classId = $user->role === 'student' ? ($data['class_id'] ?? null) : null;
         $classChanged = (int) ($user->class_id ?? 0) !== (int) ($classId ?? 0);
-        if ($canManageRoles && ($request->has('roles_present') || $request->has('professions_present'))) {
+        if ($canManageRoles && ($request->has('roles_present') || $request->has('professions_present') || $request->has('groups_present'))) {
             $roleIds = DB::table('roles')->whereIn('id', (array) $request->input('role_ids', []))->pluck('id')->all();
             $professionIds = DB::table('professions')->where('is_active', 1)->whereIn('id', (array) $request->input('profession_ids', []))->pluck('id')->all();
+            $groupIds = DB::table('groups')->whereIn('id', (array) $request->input('group_ids', []))->pluck('id')->all();
             try {
-                DB::transaction(function () use ($id, $roleIds, $professionIds, $request) {
+                DB::transaction(function () use ($id, $roleIds, $professionIds, $groupIds, $request) {
                     $superRoleId = DB::table('roles')->where('code', 'super_admin')->value('id');
                     $willHaveSuper = $superRoleId && in_array((int) $superRoleId, array_map('intval', $roleIds), true);
                     $currentlySuper = $superRoleId && DB::table('user_roles')->where('user_id', $id)->where('role_id', $superRoleId)->exists();
@@ -470,7 +527,14 @@ class UserController extends Controller
                             'created_at' => now(), 'updated_at' => now(),
                         ]);
                     }
-                    Audit::log($request, 'admin.user_access_updated', 'user', $id, ['roles' => count($roleIds), 'professions' => count($professionIds)]);
+                    DB::table('group_user')->where('user_id', $id)->delete();
+                    foreach ($groupIds as $groupId) {
+                        DB::table('group_user')->insert([
+                            'user_id' => $id, 'group_id' => $groupId,
+                            'created_at' => now(), 'updated_at' => now(),
+                        ]);
+                    }
+                    Audit::log($request, 'admin.user_access_updated', 'user', $id, ['roles' => count($roleIds), 'professions' => count($professionIds), 'groups' => count($groupIds)]);
                 });
             } catch (\RuntimeException $e) {
                 if ($e->getMessage() === 'LAST_SUPER') {
