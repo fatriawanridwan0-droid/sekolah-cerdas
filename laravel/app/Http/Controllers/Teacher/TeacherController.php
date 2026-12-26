@@ -571,7 +571,43 @@ class TeacherController extends Controller
             ->where('ta.teacher_id', $request->user()->id)
             ->select('ta.class_id', 'ta.subject_id', 'c.name as class_name', 's.name as subject_name')
             ->orderBy('c.name')->orderBy('s.name')->get();
-        return view('teacher.assignment-import', compact('options'));
+        $ocrRuns = DB::table('assignment_job_runs')
+            ->where('job_type', 'ocr_import')->where('actor_id', $request->user()->id)
+            ->orderByDesc('id')->limit(20)->get();
+        $ocrBulkEnabled = \App\Support\Settings::bool('ocr_bulk_enabled', true);
+        $highlightRun = (int) $request->input('run', 0);
+        return view('teacher.assignment-import', compact('options', 'ocrRuns', 'ocrBulkEnabled', 'highlightRun'));
+    }
+
+    public function bulkImportAssignment(Request $request)
+    {
+        if (! \App\Support\Settings::bool('ocr_bulk_enabled', true)) {
+            return back()->with('flash', ['type' => 'warning', 'message' => 'Fitur OCR massal (bulk) sedang dimatikan oleh Super Admin. Gunakan import satu file.']);
+        }
+        $request->validate([
+            'documents' => ['required', 'array', 'min:1', 'max:20'],
+            'documents.*' => ['file', 'max:10240'],
+        ]);
+        $queued = 0;
+        $skipped = 0;
+        foreach ($request->file('documents', []) as $file) {
+            $originalName = $file->getClientOriginalName();
+            $ext = strtolower($file->getClientOriginalExtension() ?: 'bin');
+            $storedName = \Illuminate\Support\Str::uuid()->toString() . '.' . $ext;
+            $rel = 'assignment-imports/' . $storedName;
+            $file->storeAs('assignment-imports', $storedName, 'uploads');
+            $claim = \App\Jobs\OcrImportJob::dispatchUnique($rel, $originalName, (int) $request->user()->id);
+            if ($claim['created']) {
+                $queued++;
+            } else {
+                $skipped++;
+            }
+        }
+        Audit::log($request, 'teacher.ocr_bulk_queued', 'assignment_job_run', null, ['queued' => $queued, 'skipped_duplicate' => $skipped]);
+        return redirect('/teacher/assignments/import')->with('flash', [
+            'type' => 'success',
+            'message' => "{$queued} dokumen dimasukkan ke antrean OCR massal" . ($skipped > 0 ? ", {$skipped} dilewati (duplikat yang masih berjalan)" : '') . '. Pantau statusnya di daftar bawah; Anda akan menerima notifikasi saat selesai.',
+        ]);
     }
 
     public function previewImportAssignment(Request $request)
@@ -579,10 +615,28 @@ class TeacherController extends Controller
         $request->validate([
             'document' => ['nullable', 'file', 'max:10240'],
             'raw_text' => ['nullable', 'string', 'max:200000'],
+            'run_id' => ['nullable', 'integer', 'min:1'],
         ]);
         $text = trim((string)$request->input('raw_text', ''));
         $warning = null;
         $originalName = null;
+        $storedName = null;
+        if ($request->filled('run_id')) {
+            $run = DB::table('assignment_job_runs')->where('id', (int) $request->input('run_id'))
+                ->where('job_type', 'ocr_import')->where('actor_id', $request->user()->id)->first();
+            $result = $run ? (json_decode((string) ($run->result ?? ''), true) ?: []) : [];
+            if ($run && $run->status === 'succeeded' && ! empty($result['text_path'])) {
+                $disk = \Illuminate\Support\Facades\Storage::disk('uploads');
+                if ($disk->exists($result['text_path'])) {
+                    $text = trim((string) $disk->get($result['text_path']));
+                    $originalName = $result['original_name'] ?? 'Hasil OCR';
+                    $warning = 'Teks dari OCR massal (job #' . $run->id . '). Periksa kembali sebelum menyimpan.';
+                }
+            }
+            if ($text === '') {
+                return redirect('/teacher/assignments/import')->with('flash', ['type' => 'warning', 'message' => 'Hasil OCR untuk pekerjaan ini belum tersedia/gagal. Lihat status antrean di bawah.']);
+            }
+        }
         $storedName = null;
         $file = $request->file('document');
         if ($file) {
@@ -592,7 +646,7 @@ class TeacherController extends Controller
             $file->storeAs('assignment-imports', $storedName, 'uploads');
             $extracted = \App\Support\AssignmentImport::extractText(\Illuminate\Support\Facades\Storage::disk('uploads')->path('assignment-imports/'.$storedName), $originalName, $file->getMimeType());
             if ($text === '') $text = $extracted['text'] ?? '';
-            $warning = $extracted['warning'] ?? null;
+            if ($warning === null) $warning = $extracted['warning'] ?? null;
         }
         if ($text === '') {
             return back()->with('flash', ['type'=>'warning','message'=>($warning ?: 'Tidak ada teks yang bisa dibaca. Tempel teks soal secara manual.')])->withInput();

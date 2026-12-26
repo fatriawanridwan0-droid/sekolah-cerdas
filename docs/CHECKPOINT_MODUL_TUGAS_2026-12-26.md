@@ -119,3 +119,12 @@ Status: SELESAI PARSIAL (fondasi + fitur inti berjalan). Belum selesai penuh unt
 - Worker persisten: Task Scheduler ditolak (access denied); alternatif Startup user: laravel-tools/run-queue-worker.cmd (loop restart) + shortcut SekolahCerdasQueueWorker.lnk di folder Startup.
 - E2E HTTP nyata (guru STAF001 -> siswa SISWA501 kelas1): buat tugas PG, soal+kunci tersimpan, siswa melihat, mengumpul (auto-skor jawaban 10.00 is_correct=1), job similarity async succeeded, guru terima+nilai 10, notifikasi review terkirim. BUG ditemukan & DIPERBAIKI: Undefined variable assignment di storeAssignment (sisa splice Tahap 2.3) yang membuat form buat tugas gagal total.
 - PHPUnit tetap OK 92/322. Commit dibuat pada sesi ini (file tmp cookie tidak ikut).
+
+## Update 2026-12-26 (OCR bulk job + Pengaturan Super Admin)
+- OcrImportJob (ShouldQueue, tries=3): OCR satu file -> teks disimpan di uploads/assignment-imports/extracted/, hasil di assignment_job_runs (questions/chars), notifikasi guru ocr_import_done. dispatchUnique dedupe per stored_path+nama.
+- Bulk guru: POST /teacher/assignments/import/bulk (maks 20 file/session), halaman import menampilkan Pekerjaan OCR Massal Saya + tombol Buat Pratinjau per run berhasil (preview via run_id).
+- Admin khusus Super Admin: /admin/queue-settings (guard PermissionService::isSuperAdmin; menu Antrean & OCR hanya tampil untuk super — admin biasa 403 + menu hidden, TERBUJI). SA001 kini tertaut role super_admin di user_roles.
+- Saklar di app_settings: ocr_enabled, ocr_bulk_enabled, similarity_enabled. OFF terbukti memblokir bulk; OCR langsung/PDF-scan dilewati dengan peringatan manual; similarity tidak didispatch. Halaman admin menampilkan tabel assignment_job_runs (filter status/jenis, hitungan queued/processing/succeeded/failed, tombol Antrekan Ulang untuk failed).
+- Uji bulk nyata: png+pdf scan -> 2 run queued -> worker succeeded (1 soal/file) + 2 notifikasi. PHPUnit OK 92/322.
+- Asumsi sesi ini: bulk pengiriman diartikan bulk OCR import (banyak file -> antrean). Distribusi tugas massal per kelas/target sudah ada sejak builder Tahap 2.
+

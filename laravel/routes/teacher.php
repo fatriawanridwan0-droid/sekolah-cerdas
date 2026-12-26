@@ -25,6 +25,7 @@ Route::middleware(['auth', 'role:teacher', 'permission:teacher.access'])->prefix
     Route::get('/assignments', [TeacherController::class, 'assignments'])->middleware('permission:assignments.view');
     Route::get('/assignments/import', [TeacherController::class, 'importAssignment'])->middleware('permission:assignments.create');
     Route::post('/assignments/import/preview', [TeacherController::class, 'previewImportAssignment'])->middleware('permission:assignments.create');
+    Route::post('/assignments/import/bulk', [TeacherController::class, 'bulkImportAssignment'])->middleware('permission:assignments.create');
     Route::post('/assignments', [TeacherController::class, 'storeAssignment'])->middleware('permission:assignments.create');
     Route::get('/assignments/{id}', [TeacherController::class, 'showAssignment'])->middleware('permission:assignments.view');
     Route::get('/assignments/{id}/edit', [TeacherController::class, 'editAssignment'])->middleware('permission:assignments.update');

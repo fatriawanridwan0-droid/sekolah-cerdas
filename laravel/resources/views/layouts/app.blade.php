@@ -82,6 +82,10 @@
           <a class="nav-link {{ request()->is('admin/sekolah*') ? 'active' : '' }}" href="/admin/sekolah"><span>Sekolah</span></a>
           @endif
         @endcan
+        @php($isSuperAdmin = \Illuminate\Support\Facades\DB::table('user_roles as ur')->join('roles as r', 'r.id', '=', 'ur.role_id')->where('ur.user_id', auth()->id())->where('r.is_super', 1)->exists())
+        @if($isSuperAdmin)
+          <a class="nav-link {{ request()->is('admin/queue-settings*') ? 'active' : '' }}" href="/admin/queue-settings"><span>Antrean &amp; OCR</span></a>
+        @endif
         @can('roster.view')
           @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'admin.roster', true))
           <a class="nav-link {{ request()->is('admin/roster*') ? 'active' : '' }}" href="/admin/roster"><span>Daftar Induk Siswa</span></a>

@@ -204,7 +204,7 @@ class StudentController extends Controller
         }
 
         // Cek kemiripan (best effort)
-        try { if ($submissionRow) \App\Jobs\CheckSimilarityJob::dispatchUnique((int)$submissionRow->id); } catch (\Throwable $e) { \Illuminate\Support\Facades\Log::warning('similarity_dispatch_failed', ['submission_id'=>$submissionRow->id ?? null,'error'=>$e->getMessage()]); }
+        try { if ($submissionRow && \App\Support\Settings::bool('similarity_enabled', true)) \App\Jobs\CheckSimilarityJob::dispatchUnique((int)$submissionRow->id); } catch (\Throwable $e) { \Illuminate\Support\Facades\Log::warning('similarity_dispatch_failed', ['submission_id'=>$submissionRow->id ?? null,'error'=>$e->getMessage()]); }
 
         // Notifikasi ke guru
         $class = DB::table('classes as c')->leftJoin('levels as l', 'l.id', '=', 'c.level_id')->where('c.id', $user->class_id)->select('c.name', 'l.code as level_code')->first();

@@ -16,15 +16,21 @@ class AssignmentImport
                 $text = self::extractDocx($path);
             } elseif ($ext === 'pdf') {
                 $text = self::extractPdfBasic($path);
-                if (trim($text) === '') {
+                if (trim($text) === '' && !\App\Support\Settings::bool('ocr_enabled', true)) {
+                    $warning = 'Fitur OCR sedang dimatikan oleh Super Admin. Tempel teks soal secara manual.';
+                } elseif (trim($text) === '') {
                     $ocr = self::ocrPdfScan($path);
                     $text = $ocr['text'];
                     $warning = $ocr['warning'] ?: 'PDF tidak berisi teks langsung; hasil berikut dari OCR halaman hasil pindai (periksa kembali).';
                 }
             } elseif (in_array($ext, ['jpg','jpeg','png','gif','webp','bmp'])) {
-                $ocr = self::ocrImage($path);
-                $text = $ocr['text'];
-                $warning = $ocr['warning'];
+                if (!\App\Support\Settings::bool('ocr_enabled', true)) {
+                    $warning = 'Fitur OCR sedang dimatikan oleh Super Admin. Tempel teks hasil OCR manual pada kolom teks.';
+                } else {
+                    $ocr = self::ocrImage($path);
+                    $text = $ocr['text'];
+                    $warning = $ocr['warning'];
+                }
             } else {
                 $warning = 'Format belum didukung untuk ekstraksi otomatis. Silakan tempel teks soal secara manual.';
             }

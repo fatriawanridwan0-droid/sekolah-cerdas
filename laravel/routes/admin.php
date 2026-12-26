@@ -11,6 +11,7 @@ use App\Http\Controllers\Admin\GroupController;
 use App\Http\Controllers\Admin\MenuController;
 use App\Http\Controllers\Admin\ProfessionController;
 use App\Http\Controllers\Admin\PromotionController;
+use App\Http\Controllers\Admin\QueueSettingsController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\RosterController;
@@ -114,6 +115,11 @@ Route::middleware(['auth', 'role:admin', 'permission:admin.access'])->prefix('ad
         Route::put('/sekolah/{id}', [SekolahController::class, 'update']);
         Route::delete('/sekolah/{id}', [SekolahController::class, 'destroy']);
     });
+
+    // Pengaturan Antrean & OCR: khusus Super Admin (dicek di controller, menu hanya tampil untuk Super Admin)
+    Route::get('/queue-settings', [QueueSettingsController::class, 'index']);
+    Route::post('/queue-settings', [QueueSettingsController::class, 'update']);
+    Route::post('/queue-settings/runs/{id}/retry', [QueueSettingsController::class, 'retry']);
 
     // [LEGACY/DUPLIKAT] Modul Data User - kanonik: /admin/users (Keputusan Fase 0/1)
 
