@@ -2,6 +2,7 @@
 @section('title', 'Organisasi &amp; Tata Kelas')
 @section('content')
 @php
+    $basePath = url('/');
     $memberIds = $members->pluck('student_id')->all();
     $canManageThisClass = $canManage && ($classAllowed ?? false);
 @endphp

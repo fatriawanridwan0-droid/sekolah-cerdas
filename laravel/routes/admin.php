@@ -165,6 +165,20 @@ Route::middleware(['auth', 'role:admin', 'permission:admin.access'])->prefix('ad
     Route::post('/organization/periods/{id}/activate', [OrganizationController::class, 'periodActivate'])->middleware('permission:organization.manage');
     Route::post('/organization/periods/{id}/end', [OrganizationController::class, 'periodEnd'])->middleware('permission:organization.manage');
 
+    // Modul Organisasi — laporan (Fase 6)
+    Route::get('/organization/report/{classId}', [OrganizationController::class, 'report'])->middleware('permission:organization.view');
+
+    // Modul Organisasi — sekretaris (Fase 8)
+    Route::get('/organization/sekretaris', [OrganizationController::class, 'sekretarisIndex'])->middleware('permission:organization.view');
+    Route::post('/organization/sekretaris/{classId}/assign', [OrganizationController::class, 'assignSekretaris'])->middleware('permission:organization.manage');
+    Route::post('/organization/sekretaris/{classId}/revoke', [OrganizationController::class, 'revokeSekretaris'])->middleware('permission:organization.manage');
+
+    // Modul Kas & Pengeluaran (Fase 9)
+    Route::get('/cash/expenditures', [\App\Http\Controllers\Student\CashController::class, 'expendituresIndex'])->middleware('permission:cash.expenditures.view');
+    Route::post('/cash/expenditures', [\App\Http\Controllers\Student\CashController::class, 'storeExpenditure'])->middleware('permission:cash.expenditures.create');
+    Route::post('/cash/expenditures/{id}/approve', [\App\Http\Controllers\Student\CashController::class, 'approveExpenditure'])->middleware('permission:cash.expenditures.approve');
+    Route::post('/cash/expenditures/{id}/reject', [\App\Http\Controllers\Student\CashController::class, 'rejectExpenditure'])->middleware('permission:cash.expenditures.reject');
+
     // Modul Organisasi — pemilihan (Fase 5)
     Route::get('/organization/elections', [OrganizationController::class, 'electionsIndex'])->middleware('permission:organization.view');
     Route::post('/organization/elections', [OrganizationController::class, 'createElection'])->middleware('permission:organization.poll.manage');

@@ -23,7 +23,11 @@
 </div>
 @endif
 
-@php($totalPlans = $plans->count(); $myPaid = $myCharges->where('status','paid')->count(); $myUnpaid = $myCharges->where('status','unpaid')->count();)
+@php
+$totalPlans = $plans->count();
+$myPaid = $myCharges->where('status','paid')->count();
+$myUnpaid = $myCharges->where('status','unpaid')->count();
+@endphp
 <div class="stats-grid stats-three" style="margin-bottom:18px;">
   <div class="stat-card"><span class="stat-label">Total Tagihan</span><strong>{{ $totalPlans }}</strong><small>item</small></div>
   <div class="stat-card"><span class="stat-label">Lunas (saya)</span><strong>{{ $myPaid }}</strong><small>tagihan</small></div>

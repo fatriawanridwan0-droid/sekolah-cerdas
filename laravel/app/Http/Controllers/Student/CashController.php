@@ -128,4 +128,116 @@ class CashController extends Controller
         Audit::log($request,'student.cash_mark_unpaid','cash_fee_charge',$charge->id,[]);
         return back()->with('flash',['type'=>'success','message'=>'Status pembayaran diubah menjadi belum bayar.']);
     }
+
+    // Fase 9: Kas Digital & Pengeluaran
+
+    public function expendituresIndex(Request $request)
+    {
+        $user = $request->user();
+        if (!$user) {
+            abort(403);
+        }
+        $isBendahara = $this->isBendahara($user);
+        if (! $isBendahara) {
+            abort(403, 'Hanya bendahara kelas yang dapat melihat pengeluaran.');
+        }
+
+        $expenditures = DB::table('cash_expenditures as e')
+            ->where('e.status', '!=', 'cancelled')
+            ->orderByDesc('e.created_at')
+            ->get();
+
+        return view('cash.expenditures', compact('expenditures', 'isBendahara'));
+    }
+
+    public function storeExpenditure(Request $request)
+    {
+        $user = $request->user();
+        if (!$this->isBendahara($user)) abort(403, 'Khusus bendahara kelas.');
+
+        $data = $request->validate([
+            'title' => ['required', 'string', 'max:180'],
+            'description' => ['nullable', 'string', 'max:2000'],
+            'amount' => ['required', 'numeric', 'min:0'],
+            'expenditure_date' => ['nullable', 'date'],
+            'student_id' => ['nullable', 'integer', 'exists:users,id'],
+            'teacher_id' => ['nullable', 'integer', 'exists:users,id'],
+        ]);
+
+        $expenditureId = DB::table('cash_expenditures')->insertGetId([
+            'cash_fee_plan_id' => $request->input('cash_fee_plan_id') ?? null,
+            'student_id' => $data['student_id'] ?? null,
+            'teacher_id' => $data['teacher_id'] ?? null,
+            'title' => $data['title'],
+            'description' => $data['description'] ?? null,
+            'amount' => $data['amount'],
+            'expenditure_date' => $data['expenditure_date'] ?? null,
+            'status' => 'draft',
+            'created_by' => $user->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        // Jurnal otomatis terbuat
+        DB::table('cash_journal')->insert([
+            'cash_expenditure_id' => $expenditureId,
+            'journal_type' => 'expense',
+            'reference_type' => 'CashExpenditure',
+            'reference_id' => $expenditureId,
+            'narration' => $data['description'] ?? 'Pengeluaran kelas',
+            'journal_amount' => $data['amount'],
+            'journal_date' => $data['expenditure_date'] ?? now(),
+            'status' => 'draft',
+            'posted_by' => $user->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        Audit::log($request, 'student.cash_expenditure_created', 'cash_expenditure', $expenditureId, [
+            'amount' => $data['amount'],
+            'title' => $data['title'],
+            'student_id' => $data['student_id'],
+            'teacher_id' => $data['teacher_id'],
+        ]);
+
+        return back()->with('flash', ['type' => 'success', 'message' => 'Pengeluaran berhasil dicatatan (draft).']);
+    }
+
+    public function approveExpenditure(Request $request, $id)
+    {
+        $user = $request->user();
+        if (!$this->isBendahara($user)) abort(403, 'Khusus bendahara kelas.');
+        $id = (int) $id;
+
+        $expenditure = DB::table('cash_expenditures')->where('id', $id)->first();
+        if (!$expenditure) abort(404);
+
+        DB::table('cash_expenditures')->where('id', $id)->update(['status' => 'approved', 'approved_by' => $user->id, 'updated_at' => now()]);
+
+        // Update jurnal status
+        DB::table('cash_journal')->where('cash_expenditure_id', $id)->update(['status' => 'posted']);
+
+        Audit::log($request, 'student.cash_expenditure_approved', 'cash_expenditure', $id, ['approved_by' => $user->id]);
+
+        return back()->with('flash', ['type' => 'success', 'message' => 'Pengeluaran disetujui dan jurnal diposting.]']);
+    }
+
+    public function rejectExpenditure(Request $request, $id)
+    {
+        $user = $request->user();
+        if (!$this->isBendahara($user)) abort(403, 'Khusus bendahara kelas.');
+        $id = (int) $id;
+
+        $expenditure = DB::table('cash_expenditures')->where('id', $id)->first();
+        if (!$expenditure) abort(404);
+
+        DB::table('cash_expenditures')->where('id', $id)->update(['status' => 'rejected', 'updated_at' => now()]);
+
+        // Update jurnal status atau batalkan
+        DB::table('cash_journal')->where('cash_expenditure_id', $id)->update(['status' => 'draft']);
+
+        Audit::log($request, 'student.cash_expenditure_rejected', 'cash_expenditure', $id, ['rejected_by' => $user->id]);
+
+        return back()->with('flash', ['type' => 'danger', 'message' => 'Pengeluoran ditolak.]']);
+    }
 }

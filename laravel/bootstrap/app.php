@@ -3,7 +3,10 @@
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Request;
+use Illuminate\Session\TokenMismatchException;
 use Illuminate\Support\Facades\Route;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -25,5 +28,18 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        $exceptions->render(function (HttpException $exception, Request $request) {
+            if (
+                $exception->getStatusCode() === 419
+                && $exception->getPrevious() instanceof TokenMismatchException
+                && $request->isMethod('post')
+                && $request->is('login')
+                && ! $request->expectsJson()
+            ) {
+                return redirect('/login')->with('flash', [
+                    'type' => 'danger',
+                    'message' => 'Sesi login kedaluwarsa. Muat ulang halaman, lalu masukkan kembali nomor induk dan password.',
+                ]);
+            }
+        });
     })->create();

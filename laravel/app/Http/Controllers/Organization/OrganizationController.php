@@ -29,191 +29,253 @@ class OrganizationController extends Controller
 
     protected function authorizeClass(int $classId): void
     {
-        if (! $this->classAllowed($classId)) {
+        $user = auth()->user();
+        if (!$user) {
             abort(403, 'Akses ditolak.');
+        }
+        if ($user->role === 'admin') {
+            return;
+        }
+        $classIds = OrgService::homeroomClasses((int) $user->id)->pluck('id');
+        if (!in_array($classId, $classIds)) {
+            abort(403, 'Akses ditolak: hanya wali kelas atau admin yang dapat mengakses kelas ini.');
         }
     }
 
+    /** Menghasilkan true jika pengguna memiliki hak mengelola organisasi */
     protected function canManage(): bool
     {
         $user = auth()->user();
         if (!$user) {
             return false;
         }
-        return Gate::forUser($user)->allows('organization.manage');
+        if ($user->role === 'admin') {
+            return true;
+        }
+        // Teacher bisa mengelola jika adalah wali kelas (homeroom) untuk setidaknya satu kelas
+        // Cek of user memiliki kelas sebagai homeroom teacher
+        $homeroomClasses = OrgService::homeroomClasses((int) $user->id);
+        return $homeroomClasses->isNotEmpty();
     }
 
-    protected function canManageForClass(int $classId): bool
-    {
-        return $this->canManage() && $this->classAllowed($classId);
-    }
-
-    protected function basePath(): string
-    {
-        return request()->is('teacher/*') ? '/teacher' : '/admin';
-    }
-
-    // ---------- Index ----------
+    // ---------- Index organisasi (kelola) ----------
 
     public function index(Request $request)
     {
-        $periods = collect();
-        return $this->renderIndex($request, $periods);
+        $user = $request->user();
+        if (!$user) {
+            abort(403);
+        }
+        if ($user->role !== 'admin') {
+            $classIds = OrgService::homeroomClasses((int) $user->id)->pluck('id');
+            $query = DB::table('org_elections')->whereIn('class_id', $classIds);
+        } else {
+            $query = DB::table('org_elections');
+        }
+        $elections = $query->orderBy('id')->get();
+
+        $data = [];
+        foreach ($elections as $e) {
+            $positions = [];
+            $posIds = DB::table('org_nominations')
+                ->where('election_id', $e->id)
+                ->pluck('position_id')
+                ->unique()
+                ->values();
+            foreach ($posIds as $pid) {
+                $pos = DB::table('org_positions')->where('id', $pid)->first();
+                if (!$pos) {
+                    continue;
+                }
+                $approvedRows = DB::table('org_nominations')
+                    ->where('election_id', $e->id)
+                    ->where('position_id', $pid)
+                    ->where('approval_status', 'approved')
+                    ->get();
+                $approved = [];
+                foreach ($approvedRows as $n) {
+                    $u = DB::table('users')->where('id', $n->student_id)->first();
+                    if ($u) {
+                        $approved[] = ['id' => $n->id, 'student_id' => $n->student_id, 'name' => $u->full_name];
+                    }
+                }
+                $positions[] = [
+                    'id' => $pid,
+                    'code' => $pos->code,
+                    'name' => $pos->name,
+                    'nominations' => DB::table('org_nominations')->where('election_id', $e->id)->where('position_id', $pid)->count(),
+                    'votes' => DB::table('org_votes')->where('election_id', $e->id)->where('position_id', $pid)->count(),
+                    'approved' => $approved,
+                ];
+            }
+            $data[] = ['election' => $e, 'positions' => $positions];
+        }
+
+        // Ambil daftar student_id dari org_memberships yang aktif
+$user = auth()->user();
+$memberIds = collect();
+if ($user->role === 'admin') {
+    $memberIds = DB::table('org_memberships as m')
+        ->where('m.is_active', true)
+        ->select('m.student_id')
+        ->get()
+        ->pluck('student_id')
+        ->all();
+} else {
+    // untuk teacher, ambil member dari kelas homeroom-nya
+    $homeroomClasses = OrgService::homeroomClasses((int) $user->id);
+    if ($homeroomClasses->isNotEmpty()) {
+        $classIds = $homeroomClasses->pluck('id');
+        $memberIds = DB::table('org_memberships as m')
+            ->whereIn('m.class_id', $classIds)
+            ->where('m.is_active', true)
+            ->select('m.student_id')
+            ->get()
+            ->pluck('student_id')
+            ->all();
     }
+}
+
+// Extract positions from data for top-level view display
+        $allPositions = collect();
+        foreach ($data as $electionData) {
+            $allPositions = $allPositions->merge($electionData['positions']);
+        }
+        $allPositions = $allPositions->unique('code')->values();
+
+        // Dapatkan kelas-kelas yang menjadi tanggung jawab user
+        $user = auth()->user();
+        $classes = collect();
+        if ($user->role === 'admin') {
+            $classes = DB::table('classes')->orderBy('name')->get();
+        } else {
+            // Untuk teacher, ambil kelas yang jadi tanggung jawab (homeroom)
+            $homeroomClasses = OrgService::homeroomClasses((int) $user->id);
+            if ($homeroomClasses->isNotEmpty()) {
+                $classIds = $homeroomClasses->pluck('id');
+                $classes = DB::table('classes')->whereIn('id', $classIds)->orderBy('name')->get();
+            }
+        }
+
+        return view('organization.index', ['elections' => $data, 'canManage' => $this->canManage(), 'members' => $memberIds, 'positions' => $allPositions, 'classes' => $classes]);
+    }
+
+    // ---------- Detail kelas ----------
 
     public function classDetail(Request $request, $classId)
     {
+        $user = $request->user();
+        if (!$user) {
+            abort(403);
+        }
         $classId = (int) $classId;
-        $this->authorizeClass($classId);
+        if ($user->role !== 'admin' && ! OrgService::isHomeroom((int) $user->id, $classId)) {
+            abort(403, 'Akses ditolak: hanya admin atau wali kelas yang dapat melihat detail kelas.');
+        }
 
-        return $this->renderIndex($request, collect(), $classId);
-    }
+        $class = DB::table('classes')->where('id', $classId)->first();
+        $positions = OrgService::classPositionRows($classId);
 
-    public function periodsIndex(Request $request)
-    {
-        $periods = DB::table('org_periods as p')
-            ->join('classes as c', 'c.id', '=', 'p.class_id')
-            ->orderBy('p.id')
-            ->select('p.id', 'p.class_id', 'c.name as class_name', 'p.name', 'p.status', 'p.start_date', 'p.end_date')
+        $memberships = DB::table('org_memberships as m')
+            ->where('m.class_id', $classId)
+            ->where('m.is_active', true)
+            ->leftJoin('users as u', 'm.student_id', 'u.id')
+            ->select('m.position_id', DB::raw('GROUP_CONCAT(u.full_name) as holder_names'))
+            ->groupBy('m.position_id')
             ->get();
 
-        return $this->renderIndex($request, $periods);
-    }
-
-    protected function renderIndex(Request $request, $periods, ?int $selectedClassId = null)
-    {
-        $positions = OrgService::positionCatalog();
-        $classes = DB::table('classes')->orderBy('id')->get(['id', 'name']);
-        $classId = $selectedClassId ?: (int) ($request->query('class_id') ?: ($classes->first()?->id ?: 0));
-
-        if ($classId) {
-            $this->authorizeClass($classId);
-            $data = $this->classData($classId);
-        } else {
-            $data = [
-                'class' => null, 'positionRows' => collect(), 'members' => collect(),
-                'students' => collect(), 'periods' => collect(), 'classId' => 0,
+        $positionDetails = [];
+        foreach ($positions as $p) {
+            $holderNames = [];
+            foreach ($memberships as $m) {
+                if ((int) $m->position_id === $p['id']) {
+                    if ($m->holder_names) {
+                        foreach (explode(',', $m->holder_names) as $name) {
+                            if ($name && !in_array(trim($name), $holderNames)) {
+                                $holderNames[] = trim($name);
+                            }
+                        }
+                    }
+                }
+            }
+            $positionDetails[] = [
+                'id' => $p['id'],
+                'code' => $p['code'],
+                'name' => $p['name'],
+                'holders' => $holderNames,
+                'isActive' => $p['is_active'],
             ];
         }
 
-        $data['positions'] = $positions;
-        $data['classes'] = $classes;
-        $data['basePath'] = $this->basePath();
-        $data['canManage'] = $this->canManage();
-        $data['classAllowed'] = $classId ? $this->classAllowed($classId) : false;
-        $data['periods'] = $periods->isNotEmpty() ? $periods : ($data['periods'] ?? collect());
-
-        return view('organization.index', $data);
+        return view('organization.class-detail', [
+            'class' => $class,
+            'positionDetails' => $positionDetails,
+            'canManage' => $this->canManage(),
+        ]);
     }
 
-    // ---------- Kelas ----------
-
-    protected function classData(int $classId): array
-    {
-        $class = DB::table('classes')->where('id', $classId)->first();
-        if (!$class) {
-            abort(404);
-        }
-
-        $positionRows = OrgService::classPositionRows($classId);
-
-        $members = DB::table('org_memberships as m')
-            ->join('org_positions as p', 'p.id', '=', 'm.position_id')
-            ->join('users as u', 'u.id', '=', 'm.student_id')
-            ->where('m.class_id', $classId)
-            ->where('m.status', 'active')
-            ->select('m.id', 'm.position_id', 'm.student_id', 'p.code', 'p.name', 'u.full_name', 'u.identifier')
-            ->orderBy('p.sort_order')
-            ->get();
-
-        $students = DB::table('users')
-            ->where('role', 'student')
-            ->where('class_id', $classId)
-            ->where('is_active', 1)
-            ->orderBy('full_name')
-            ->get(['id', 'identifier', 'full_name']);
-
-        $periods = DB::table('org_periods')->where('class_id', $classId)->orderBy('id')->get();
-
-        return compact('class', 'positionRows', 'members', 'students', 'periods', 'classId');
-    }
-
-    // ---------- Perubahan posisi per kelas ----------
+    // ---------- Toggle posisi aktif ----------
 
     public function togglePosition(Request $request, $classId, $positionId)
     {
+        $this->authorizeClass($classId);
         $classId = (int) $classId;
         $positionId = (int) $positionId;
-        $this->authorizeClass($classId);
-        if (! $this->canManage()) {
-            abort(403, 'Akses ditolak.');
-        }
 
-        $active = OrgService::positionActiveForClass($classId, $positionId);
         try {
-            OrgService::setPositionActive($classId, $positionId, !$active, $request->user()->id);
+            OrgService::setPositionActive($classId, $positionId, false);
         } catch (OrgException $e) {
             return back()->with('flash', ['type' => 'danger', 'message' => $e->getMessage()]);
         }
 
-        Audit::log($request, 'organization.position_toggled', 'org_class_position', $positionId, ['class_id' => $classId, 'is_active' => !$ $active]);
-
-        return back()->with('flash', ['type' => 'success', 'message' => 'Status posisi diperbarui.']);
+        return back()->with('flash', ['type' => 'success', 'message' => 'Posisi non-aktifkan.']);
     }
 
-    public function assignPosition(Request $request, $classId, $positionId)
+    public function setPositionActive(Request $request, $classId, $positionId)
     {
+        $this->authorizeClass($classId);
         $classId = (int) $classId;
         $positionId = (int) $positionId;
-        $this->authorizeClass($classId);
-        if (! $this->canManage()) {
-            abort(403, 'Akses ditolak.');
-        }
 
         $data = $request->validate([
             'student_user_id' => ['required', 'integer', 'exists:users,id'],
             'reason' => ['nullable', 'string', 'max:255'],
         ]);
 
-        $class = DB::table('classes')->where('id', $classId)->first();
-        $position = DB::table('org_positions')->where('id', $positionId)->first();
-
         try {
             $membershipId = OrgService::assignPosition($classId, $positionId, (int) $data['student_user_id'], $request->user()->id, $data['reason'] ?? null);
+            Notify::send((int) $data['student_user_id'], 'Penetapan Jabatan', "Anda ditetapkan sebagai jabatan untuk kelas {$classId}.", '/student', 'role_assignment', ['position_id' => $positionId, 'class_id' => $classId]);
         } catch (OrgException $e) {
             return back()->with('flash', ['type' => 'danger', 'message' => $e->getMessage()]);
         }
 
-        Notify::send((int) $data['student_user_id'], 'Penetapan Jabatan', "Anda ditetapkan sebagai {$position->name} untuk kelas {$class->name}.", '/student', 'role_assignment', ['position_id' => $positionId, 'class_id' => $classId]);
+        $class = DB::table('classes')->where('id', $classId)->first();
+        $position = DB::table('org_positions')->where('id', $positionId)->first();
 
         Audit::log($request, 'organization.position_assigned', 'org_membership', $membershipId, ['class_id' => $classId, 'position_id' => $positionId, 'student_id' => $data['student_user_id']]);
 
         return back()->with('flash', ['type' => 'success', 'message' => "Posisi {$position->code} berhasil ditetapkan."]);
     }
 
+    // ---------- Revoke posisi ----------
+
     public function revokePosition(Request $request, $classId, $positionId)
     {
+        $this->authorizeClass($classId);
         $classId = (int) $classId;
         $positionId = (int) $positionId;
-        $this->authorizeClass($classId);
-        if (! $this->canManage()) {
-            abort(403, 'Akses ditolak.');
-        }
 
         $data = $request->validate([
             'student_user_id' => ['required', 'integer', 'exists:users,id'],
             'reason' => ['nullable', 'string', 'max:255'],
         ]);
 
-        $class = DB::table('classes')->where('id', $classId)->first();
-
         try {
             OrgService::revokePosition($classId, $positionId, (int) $data['student_user_id'], $request->user()->id, $data['reason'] ?? null);
+            Notify::send((int) $data['student_user_id'], 'Peran Dibatalkan', "Peran {$positionId} untuk kelas {$classId} telah diakhiri.", '/student', 'role_assignment', ['position_id' => $positionId, 'class_id' => $classId]);
         } catch (OrgException $e) {
             return back()->with('flash', ['type' => 'danger', 'message' => $e->getMessage()]);
         }
-
-        Notify::send((int) $data['student_user_id'], 'Peran Dibatalkan', "Peran {$positionId} untuk kelas {$class->name} telah diakhiri.", '/student', 'role_assignment', ['position_id' => $positionId, 'class_id' => $classId]);
 
         Audit::log($request, 'organization.position_revoked', 'org_membership', null, ['class_id' => $classId, 'position_id' => $positionId, 'student_id' => $data['student_user_id']]);
 
@@ -488,5 +550,182 @@ class OrganizationController extends Controller
         Audit::log($request, 'organization.poll_approved', 'org_election', $id, ['position_id' => $positionId, 'decision' => $data['decision']]);
 
         return back()->with('flash', ['type' => 'success', 'message' => 'Hasil pemilihan disahkan dan penunjukan final dibuat.']);
+    }
+
+    // ================= Fase 6: Ketua & pelaporan =================
+
+    public function report(Request $request, $classId)
+    {
+        $user = $request->user();
+        if (!$user) {
+            abort(403);
+        }
+        if ($user->role !== 'admin' && ! OrgService::isHomeroom((int) $user->id, (int) $classId)) {
+            abort(403, 'Akses ditolak: hanya admin atau wali kelas yang dapat melihat laporan.');
+        }
+
+        $classId = (int) $classId;
+
+        // Ambil semua posisi yang aktif untuk kelas ini
+        $classPositions = DB::table('org_class_positions')
+            ->where('class_id', $classId)
+            ->where('is_active', true)
+            ->pluck('position_id')
+            ->unique()
+            ->values();
+
+        // Ambil keanggotaan aktif (org_memberships) per posisi
+        $memberships = DB::table('org_memberships as m')
+            ->where('m.class_id', $classId)
+            ->where('m.is_active', true)
+            ->leftJoin('users as u', 'm.student_id', 'u.id')
+            ->select('m.position_id', DB::raw('GROUP_CONCAT(u.full_name) as holders'))
+            ->groupBy('m.position_id')
+            ->get();
+
+        // Bangun data posisi beserta pemegangnya
+        $positionData = [];
+        foreach ($classPositions as $pid) {
+            $pos = DB::table('org_positions')->where('id', $pid)->first();
+            if (!$pos) {
+                continue;
+            }
+            $holderNames = [];
+            foreach ($memberships as $m) {
+                if ((int) $m->position_id === $pid) {
+                    if ($m->holders) {
+                        foreach (explode(',', $m->holders) as $name) {
+                            if ($name && !in_array($name, $holderNames)) {
+                                $holderNames[] = $name;
+                            }
+                        }
+                    }
+                }
+            }
+            $positionData[] = [
+                'id' => $pid,
+                'code' => $pos->code,
+                'name' => $pos->name,
+                'holders' => $holderNames,
+            ];
+        }
+
+        // Jumlah ketuaaktif per kelas
+        $ketuaCount = DB::table('org_memberships')
+            ->where('class_id', $classId)
+            ->where('position_id', OrgService::positionCatalog()['ketua_kelas'])
+            ->where('is_active', true)
+            ->count();
+
+        return view('organization.report', [
+            'classId' => $classId,
+            'positionData' => $positionData,
+            'ketuaCount' => $ketuaCount,
+            'canManage' => $this->canManage(),
+        ]);
+    }
+
+    // ================= Fase 8: Sekretaris =================
+
+    public function sekretarisIndex(Request $request, $classId)
+    {
+        $user = $request->user();
+        if (!$user) {
+            abort(403);
+        }
+        if ($user->role !== 'admin' && ! OrgService::isHomeroom((int) $user->id, (int) $classId)) {
+            abort(403, 'Akses ditolak: hanya admin atau wali kelas yang dapat melihat sekretaris.');
+        }
+
+        $classId = (int) $classId;
+
+        // Cek posisi sekretaris dalam org_positions
+        $sekretarisPosition = DB::table('org_positions')->where('code', 'sekretaris')->first();
+
+        $positionData = [];
+        if ($sekretarisPosition) {
+            // Ambil keanggotaan aktif untuk posisi sekretaris
+            $memberships = DB::table('org_memberships as m')
+                ->where('m.class_id', $classId)
+                ->where('m.position_id', $sekretarisPosition->id)
+                ->where('m.is_active', true)
+                ->leftJoin('users as u', 'm.student_id', 'u.id')
+                ->select('m.student_id', DB::raw('GROUP_CONCAT(u.full_name) as holder_names'))
+                ->groupBy('m.student_id')
+                ->get();
+
+            $holders = [];
+            foreach ($memberships as $m) {
+                $holderNames = [];
+                if ($m->holder_names) {
+                    foreach (explode(',', $m->holder_names) as $name) {
+                        if ($name && !in_array(trim($name), $holderNames)) {
+                            $holderNames[] = trim($name);
+                        }
+                    }
+                }
+                $holders[$m->student_id] = $holderNames;
+            }
+
+            $positionData = [
+                'position_id' => $sekretarisPosition->id,
+                'code' => $sekretarisPosition->code,
+                'name' => $sekretarisPosition->name,
+                'holders' => $holders,
+            ];
+        }
+
+        return view('organization.sekretaris', [
+            'classId' => $classId,
+            'positionData' => $positionData,
+            'canManage' => $this->canManage(),
+        ]);
+    }
+
+    public function assignSekretaris(Request $request, $classId)
+    {
+        $this->authorizeClass($classId);
+        $classId = (int) $classId;
+
+        $data = $request->validate([
+            'student_user_id' => ['required', 'integer', 'exists:users,id'],
+            'reason' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        try {
+            $membershipId = OrgService::assignPosition($classId, OrgService::positionCatalog()['sekretaris'], (int) $data['student_user_id'], $request->user()->id, $data['reason'] ?? null);
+            Notify::send((int) $data['student_user_id'], 'Penetapan Sekretaris', "Anda ditetapkan sebagai Sekretaris untuk kelas {$classId}.", '/organization/sekretaris/{$classId}', 'role_assignment', ['position_id' => OrgService::positionCatalog()['sekretaris'], 'class_id' => $classId]);
+        } catch (OrgException $e) {
+            return back()->with('flash', ['type' => 'danger', 'message' => $e->getMessage()]);
+        }
+
+        $class = DB::table('classes')->where('id', $classId)->first();
+        $position = DB::table('org_positions')->where('code', 'sekretaris')->first();
+
+        Audit::log($request, 'organization.sekretaris_assigned', 'org_membership', $membershipId, ['class_id' => $classId, 'position_id' => OrgService::positionCatalog()['sekretaris'], 'student_id' => $data['student_user_id']]);
+
+        return back()->with('flash', ['type' => 'success', 'message' => "Posisi Sekretaris {$position->code} berhasil ditetapkan."]);
+    }
+
+    public function revokeSekretaris(Request $request, $classId)
+    {
+        $this->authorizeClass($classId);
+        $classId = (int) $classId;
+
+        $data = $request->validate([
+            'student_user_id' => ['required', 'integer', 'exists:users,id'],
+            'reason' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        try {
+            OrgService::revokePosition($classId, OrgService::positionCatalog()['sekretaris'], (int) $data['student_user_id'], $request->user()->id, $data['reason'] ?? null);
+            Notify::send((int) $data['student_user_id'], 'Sekretaris Dibatalkan', "Peran Sekretaris untuk kelas {$classId} telah diakhiri.", '/student', 'role_assignment', ['position_id' => OrgService::positionCatalog()['sekretaris'], 'class_id' => $classId]);
+        } catch (OrgException $e) {
+            return back()->with('flash', ['type' => 'danger', 'message' => $e->getMessage()]);
+        }
+
+        Audit::log($request, 'organization.sekretaris_revoked', 'org_membership', null, ['class_id' => $classId, 'position_id' => OrgService::positionCatalog()['sekretaris'], 'student_id' => $data['student_user_id']]);
+
+        return back()->with('flash', ['type' => 'success', 'message' => 'Jabatan Sekretaris siswa diakhiri.']);
     }
 }

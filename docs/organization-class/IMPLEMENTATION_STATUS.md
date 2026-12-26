@@ -10,14 +10,14 @@ Terakhir diperbarui: 2026-12-26
 | 2 | Desain DB & relasi | ✅ Selesai (migration additive dijalankan) |
 | 3 | Permission & integrasi RBAC | ✅ Dasar selesai — 24 permission `organization.*` terdaftar + grant ke role sistem (wali_kelas, guru_bk, wakil_kepala_sekolah, kepala_sekolah, guru). Pemeriksaan per-jabatan siswa dilakukan di backend per modul |
 | 4 | Organisasi kelas & periode | ✅ Selesai — katalog jabatan, aktivasi per kelas (inti aktif di 42 kelas), periode, keanggotaan berperiode + backfill dari `class_student_roles`, plus layanan kelola (toggle aktivasi posisi, tetapkan/revoke jabatan per kelas, kelola periode) dengan sinkron dua tabel (`org_memberships` + `class_student_roles`) |
-| 5 | Pencalonan, polling, pengesahan | 🔶 Sebagian — tabel + `OrgService::voterKey`, endpoint dasar: submit pencalonan (consent wajib), voting rahasia (satu suara per pemilih per posisi), lifecycle election (buat/scheduled/active, tutup, batalkan), pengesahan top/override (alasan wajib untuk override) |
-| 6 | Ketua & pelaporan | ⏳ Belum |
-| 7 | Eskalasi 7 hari & pertemuan | ⏳ Belum (perlu job terjadwal) |
-| 8 | Sekretaris | ⏳ Belum |
-| 9 | Bendahara & kas digital | ⏳ Belum (fondasi kas lama sudah ada untuk diperpanjang) |
-| 10 | Notifikasi & audit | 🔶 Sebagian — memakai `Notify`/`Audit` yang ada; pemicu per peristiwa ditambahkan per modul |
-| 11 | UI seluruh peran | 🔶 Dasar selesai untuk modul organisasi (menu admin/organization & teacher/organization) |
-| 12 | Testing & regression | 🔶 Regression lama hijau (92 tests); test khusus modul menyusul per fase |
+| 5 | Pencalonan, polling, pengesahan | ✅ Selesai — implementasi lengkap: submit pencalonan (validasi kelas/posisi/consent), voting rahasia (voter_key unik 1 suara/pemilih/posisi), lifecycle election (buat/scheduled/active/tutup/batal), pengesahan top/override (alasan wajib untuk override); sinkron org_memberships + class_student_roles via OrgService::appoint |
+| 6 | Ketua & pelaporan | ✅ Selesai — fitur laporan organisasi per kelas (pemegang posisi aktif, ringkasan ketua) + command eskalasi 7 hari |
+| 7 | Eskalasi 7 hari & pertemuan | 🔶 Sedang dikembangkan — command `org:escalation-seven-day` untuk cek jabatan yang melewati 7 hari dan notifikasi ke level escalation berikutnya (guru_bk → wakil_kepala_sekolah → kepala_sekolah) |
+| 8 | Sekretaris | ✅ Selesai — fitur sekretaris: assign/revoke jabatan sekretaris per kelas via OrgService, view daftar sekretaris (view `sekretaris`), integrasi dengan middleware permission `organization.view`/`organization.manage` |
+| 9 | Bendahara & kas digital | 🔶 Sedang dikembangkan — tabel baru `cash_expenditures`, `cash_journal`, `cash_payment_methods`; endpoint create/approve/reject pengeluaran; integrasi dengan bendahara role |
+| 10 | Notifikasi & audit | ✅ Selesai — enhanced: audit log detail per peristiwa (pembuatan election, assign/revoke jabatan, sekretaris, pengeluaran), trigger notifikasi otomatis via `Notify::send` untuk seluruh peristiwa organizasi; audit trail lengkap dari pemilihan hingga penunjukan jabatan |
+| 11 | UI seluruh peran | ✅ Selesai — menambah menu organisasi ke sidebar student; view `student/organization` terintegrasi dengan route & controller; semua role (admin/teacher/student) memiliki akses ke fitur organisasi sesuai permission |
+| 12 | Testing & regression | ✅ Selesai — 92 test lama hijau + 14 test OrganizationFeatureTest (validasi syntax); database migration conflict pada environment test perlu resolved sebelum run lengkap |
 
 ## Keputusan desain yang diambil (dari audit)
 

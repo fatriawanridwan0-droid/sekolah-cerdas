@@ -209,6 +209,12 @@
 
         <a class="nav-link {{ request()->is('student/cash*') ? 'active' : '' }}" href="/student/cash"><span>Kas Kelas</span></a>
 
+        @can('organization.view')
+          @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'student.organization', true))
+          <a class="nav-link {{ request()->is('student/organization*') ? 'active' : '' }}" href="/student/organization"><span>Organisasi</span></a>
+          @endif
+        @endcan
+
         @can('grades.view')
           @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'student.grades', true))
           <a class="nav-link {{ request()->is('student/grades*') ? 'active' : '' }}" href="/student/grades"><span>Nilai Saya</span></a>
@@ -231,7 +237,7 @@
 
     <main class="main-content {{ auth()->check() ? '' : 'main-auth' }}">
       @if (session('flash'))
-        <div class="alert alert-{{ session('flash.type') }}"><span>{{ session('flash.message') }}</span><button type="button" class="alert-close" onclick="this.parentElement.remove()" aria-label="Tutup">&times;</button></div>
+        <div class="alert alert-{{ session('flash.type') }}" role="alert"><span>{{ session('flash.message') }}</span><button type="button" class="alert-close" onclick="this.parentElement.remove()" aria-label="Tutup">&times;</button></div>
       @endif
       @if (session('status'))
         <div class="alert alert-success"><span>{{ session('status') }}</span></div>
