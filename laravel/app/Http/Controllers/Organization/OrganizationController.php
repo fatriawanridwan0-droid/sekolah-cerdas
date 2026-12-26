@@ -116,7 +116,7 @@ $user = auth()->user();
 $memberIds = collect();
 if ($user->role === 'admin') {
     $memberIds = DB::table('org_memberships as m')
-        ->where('m.is_active', true)
+        ->where('m.status', 'active')
         ->select('m.student_id')
         ->get()
         ->pluck('student_id')
@@ -128,7 +128,7 @@ if ($user->role === 'admin') {
         $classIds = $homeroomClasses->pluck('id');
         $memberIds = DB::table('org_memberships as m')
             ->whereIn('m.class_id', $classIds)
-            ->where('m.is_active', true)
+            ->where('m.status', 'active')
             ->select('m.student_id')
             ->get()
             ->pluck('student_id')
@@ -178,7 +178,7 @@ if ($user->role === 'admin') {
 
         $memberships = DB::table('org_memberships as m')
             ->where('m.class_id', $classId)
-            ->where('m.is_active', true)
+            ->where('m.status', 'active')
             ->leftJoin('users as u', 'm.student_id', 'u.id')
             ->select('m.position_id', DB::raw('GROUP_CONCAT(u.full_name) as holder_names'))
             ->groupBy('m.position_id')
@@ -577,7 +577,7 @@ if ($user->role === 'admin') {
         // Ambil keanggotaan aktif (org_memberships) per posisi
         $memberships = DB::table('org_memberships as m')
             ->where('m.class_id', $classId)
-            ->where('m.is_active', true)
+            ->where('m.status', 'active')
             ->leftJoin('users as u', 'm.student_id', 'u.id')
             ->select('m.position_id', DB::raw('GROUP_CONCAT(u.full_name) as holders'))
             ->groupBy('m.position_id')
@@ -614,7 +614,7 @@ if ($user->role === 'admin') {
         $ketuaCount = DB::table('org_memberships')
             ->where('class_id', $classId)
             ->where('position_id', OrgService::positionCatalog()['ketua_kelas'])
-            ->where('is_active', true)
+            ->where('status', 'active')
             ->count();
 
         return view('organization.report', [
@@ -648,7 +648,7 @@ if ($user->role === 'admin') {
             $memberships = DB::table('org_memberships as m')
                 ->where('m.class_id', $classId)
                 ->where('m.position_id', $sekretarisPosition->id)
-                ->where('m.is_active', true)
+                ->where('m.status', 'active')
                 ->leftJoin('users as u', 'm.student_id', 'u.id')
                 ->select('m.student_id', DB::raw('GROUP_CONCAT(u.full_name) as holder_names'))
                 ->groupBy('m.student_id')

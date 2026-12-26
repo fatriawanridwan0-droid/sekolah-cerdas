@@ -21,7 +21,7 @@ class EscalationSevenDayCommand extends Command
 
         // Ambil semua keanggotaan aktif yang berusia >= 7 hari
         $memberships = DB::table('org_memberships as m')
-            ->where('m.is_active', true)
+            ->where('m.status', 'active')
             ->where('m.created_at', '<', $sevenDaysAgo)
             ->leftJoin('users as u', 'm.student_id', 'u.id')
             ->select('m.id', 'm.position_id', 'm.class_id', 'm.student_id', 'm.created_at', 'u.full_name', 'u.role')
