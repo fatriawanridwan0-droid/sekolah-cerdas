@@ -10,7 +10,7 @@ Terakhir diperbarui: 2026-12-26
 | 2 | Desain DB & relasi | ✅ Selesai (migration additive dijalankan) |
 | 3 | Permission & integrasi RBAC | ✅ Dasar selesai — 24 permission `organization.*` terdaftar + grant ke role sistem (wali_kelas, guru_bk, wakil_kepala_sekolah, kepala_sekolah, guru). Pemeriksaan per-jabatan siswa dilakukan di backend per modul |
 | 4 | Organisasi kelas & periode | ✅ Selesai — katalog jabatan, aktivasi per kelas (inti aktif di 42 kelas), periode, keanggotaan berperiode + backfill dari `class_student_roles`, plus layanan kelola (toggle aktivasi posisi, tetapkan/revoke jabatan per kelas, kelola periode) dengan sinkron dua tabel (`org_memberships` + `class_student_roles`) |
-| 5 | Pencalonan, polling, pengesahan | ⏳ Tabel siap (`org_elections/nominations/votes/appointments`); controller/UI pada langkah berikutnya |
+| 5 | Pencalonan, polling, pengesahan | 🔶 Sebagian — tabel + `OrgService::voterKey`, endpoint dasar: submit pencalonan (consent wajib), voting rahasia (satu suara per pemilih per posisi), lifecycle election (buat/scheduled/active, tutup, batalkan), pengesahan top/override (alasan wajib untuk override) |
 | 6 | Ketua & pelaporan | ⏳ Belum |
 | 7 | Eskalasi 7 hari & pertemuan | ⏳ Belum (perlu job terjadwal) |
 | 8 | Sekretaris | ⏳ Belum |
@@ -47,6 +47,16 @@ Alur yang ditest manual via script:
 - `assignPosition()` memvalidasi posisi aktif, siswa anggota kelas, belum terdupi.
 - `revokePosition()` mengakhiri keanggotaan aktif.
 - `createPeriod()` menolak bila kelas sudah punya periode aktif; `activatePeriod()` menolak bila kelas sudah punya periode aktif.
+
+## Fase 5 (implementasi ini)
+
+File:
+- `laravel/app/Http/Controllers/Student/OrganizationController.php` — halaman `/student/organization`, submit pencalonan (validasi: kelas sesuai, posisi aktif, belum ganda, consent wajib), voting rahasia (satu suara per pemilih per posisi via `voter_key`).
+- `laravel/app/Http/Controllers/Organization/OrganizationController.php` — `electionsIndex`, `createElection`, `closeElection`, `cancelElection`, `approve` (top = nominasi terbanyak; override = siswa dari nominasi yang disetujui + alasan wajib).
+- Rute: `student/organization`, `student/organization/nominations`, `student/organization/elections/{id}/vote`; `admin|teacher/organization/elections`, `.../close`, `.../cancel`, `.../approve`.
+- Views: `resources/views/student/organization.blade.php`, `resources/views/organization/elections.blade.php`.
+
+Catatan: setelah `closeElection`, `approve` menjalankan `OrgService::appoint(..., decisionType 'poll_winner'|'override')` sehingga `org_memberships` + `class_student_roles` tersinkron; semua nominasi pada pemilihan otomatis disetujui.
 
 ## Langkah berikutnya yang disarankan
 

@@ -165,6 +165,13 @@ Route::middleware(['auth', 'role:admin', 'permission:admin.access'])->prefix('ad
     Route::post('/organization/periods/{id}/activate', [OrganizationController::class, 'periodActivate'])->middleware('permission:organization.manage');
     Route::post('/organization/periods/{id}/end', [OrganizationController::class, 'periodEnd'])->middleware('permission:organization.manage');
 
+    // Modul Organisasi — pemilihan (Fase 5)
+    Route::get('/organization/elections', [OrganizationController::class, 'electionsIndex'])->middleware('permission:organization.view');
+    Route::post('/organization/elections', [OrganizationController::class, 'createElection'])->middleware('permission:organization.poll.manage');
+    Route::post('/organization/elections/{id}/close', [OrganizationController::class, 'closeElection'])->middleware('permission:organization.poll.manage');
+    Route::post('/organization/elections/{id}/cancel', [OrganizationController::class, 'cancelElection'])->middleware('permission:organization.poll.manage');
+    Route::post('/organization/elections/{id}/approve', [OrganizationController::class, 'approve'])->middleware('permission:organization.poll.approve');
+
 });
 
 

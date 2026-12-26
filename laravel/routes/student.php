@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Student\CashController;
+use App\Http\Controllers\Student\OrganizationController;
 use App\Http\Controllers\Student\StudentController;
 use Illuminate\Support\Facades\Route;
 
@@ -25,4 +26,9 @@ Route::middleware(['auth', 'role:student', 'permission:student.access'])->prefix
     Route::post('/cash/plans', [CashController::class, 'storePlan'])->name('student.cash.plans.store');
     Route::post('/cash/charges/{chargeId}/paid', [CashController::class, 'markPaid'])->name('student.cash.charges.paid');
     Route::post('/cash/charges/{chargeId}/unpaid', [CashController::class, 'markUnpaid'])->name('student.cash.charges.unpaid');
+
+    // Modul Organisasi (pencalonan + voting rahasia)
+    Route::get('/organization', [OrganizationController::class, 'index'])->middleware('permission:organization.view');
+    Route::post('/organization/nominations', [OrganizationController::class, 'storeNomination'])->middleware('permission:organization.nomination.submit');
+    Route::post('/organization/elections/{electionId}/vote', [OrganizationController::class, 'vote'])->middleware('permission:organization.poll.vote');
 });
