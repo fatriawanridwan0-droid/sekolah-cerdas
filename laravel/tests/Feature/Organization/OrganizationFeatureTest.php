@@ -486,4 +486,111 @@ class OrganizationFeatureTest extends TestCase
         $this->assertSame('ended', DB::table('org_memberships')->where('id', $oldMembershipId)->value('status'));
         $this->assertSame('active', DB::table('org_memberships')->where('id', $newMembershipId)->value('status'));
     }
+
+    public function test_temporary_substitute_expires_and_restores_original_membership()
+    {
+        DB::table('users')->where('id', $this->siswa->id)
+            ->update(['class_id' => $this->classRoom->id]);
+        $substitute = User::factory()->role('student')->create(['class_id' => $this->classRoom->id]);
+        $positionId = (int) DB::table('org_positions')->where('code', 'sekretaris')->value('id');
+        $originalMembershipId = OrgService::assignPosition(
+            $this->classRoom->id,
+            $positionId,
+            (int) $this->siswa->id,
+            (int) $this->teacher->id
+        );
+        DB::table('classes')->where('id', $this->classRoom->id)
+            ->update(['homeroom_teacher_id' => $this->teacher->id]);
+        $this->actingAs($this->teacher)
+            ->post("/teacher/organization/classes/{$this->classRoom->id}/positions/{$positionId}/substitute", [
+                'original_membership_id' => $originalMembershipId,
+                'substitute_student_id' => $substitute->id,
+                'duration_type' => 'day',
+                'duration_value' => 1,
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('flash.type', 'success');
+        $substitutionId = (int) DB::table('org_membership_substitutions')
+            ->where('original_membership_id', $originalMembershipId)
+            ->value('id');
+
+        $this->assertSame(
+            (int) $substitute->id,
+            (int) OrgService::currentMemberships($this->classRoom->id)->where('m.position_id', $positionId)->value('m.student_id')
+        );
+        $this->assertSame('suspended', DB::table('org_memberships')->where('id', $originalMembershipId)->value('status'));
+        $this->assertDatabaseHas('org_membership_substitutions', [
+            'id' => $substitutionId,
+            'status' => 'active',
+        ]);
+        $this->actingAs($this->teacher)
+            ->get('/teacher/organization?class_id=' . $this->classRoom->id)
+            ->assertOk()
+            ->assertSee('Pengganti sementara hingga');
+        $this->assertDatabaseHas('class_student_roles', [
+            'class_id' => $this->classRoom->id,
+            'student_user_id' => $substitute->id,
+            'role_type' => 'sekretaris',
+            'status' => 'active',
+        ]);
+
+        $this->travel(2)->days();
+        $currentMembership = OrgService::currentMemberships($this->classRoom->id)
+            ->where('m.position_id', $positionId)
+            ->first();
+
+        $this->assertSame($originalMembershipId, (int) $currentMembership->id);
+        $this->assertSame('active', DB::table('org_memberships')->where('id', $originalMembershipId)->value('status'));
+        $this->assertSame('ended', DB::table('org_memberships')->where('student_id', $substitute->id)->where('position_id', $positionId)->value('status'));
+        $this->assertDatabaseHas('org_membership_substitutions', [
+            'id' => $substitutionId,
+            'status' => 'completed',
+        ]);
+        $this->assertDatabaseHas('class_student_roles', [
+            'class_id' => $this->classRoom->id,
+            'student_user_id' => $this->siswa->id,
+            'role_type' => 'sekretaris',
+            'status' => 'active',
+        ]);
+        $this->assertDatabaseHas('class_student_roles', [
+            'class_id' => $this->classRoom->id,
+            'student_user_id' => $substitute->id,
+            'role_type' => 'sekretaris',
+            'status' => 'ended',
+        ]);
+    }
+
+    public function test_substitute_must_be_an_active_student_in_the_same_class()
+    {
+        DB::table('users')->where('id', $this->siswa->id)
+            ->update(['class_id' => $this->classRoom->id]);
+        $positionId = (int) DB::table('org_positions')->where('code', 'sekretaris')->value('id');
+        $originalMembershipId = OrgService::assignPosition(
+            $this->classRoom->id,
+            $positionId,
+            (int) $this->siswa->id,
+            (int) $this->teacher->id
+        );
+        $outsideStudent = User::factory()->role('student')->create();
+
+        try {
+            OrgService::substitutePosition(
+                $this->classRoom->id,
+                $positionId,
+                $originalMembershipId,
+                (int) $outsideStudent->id,
+                'day',
+                1,
+                (int) $this->teacher->id
+            );
+            $this->fail('An out-of-class student must not be assigned as a substitute.');
+        } catch (\App\Support\OrgException $exception) {
+            $this->assertSame('Siswa pengganti harus siswa aktif lain di kelas ini.', $exception->getMessage());
+        }
+
+        $this->assertSame('active', DB::table('org_memberships')->where('id', $originalMembershipId)->value('status'));
+        $this->assertDatabaseMissing('org_membership_substitutions', [
+            'original_membership_id' => $originalMembershipId,
+        ]);
+    }
 }

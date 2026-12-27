@@ -134,12 +134,17 @@
 
 <div class="panel">
   <div class="panel-head"><div><h2>Anggota Peran Aktif</h2><p>{{ $members->count() }} anggota.</p></div></div>
-  <div class="table-wrap"><table class="table"><thead><tr><th>Siswa</th><th>Nomor Induk</th><th>Posisi</th><th>Aksi</th></tr></thead><tbody>
+  <div class="table-wrap"><table class="table"><thead><tr><th scope="col">Siswa</th><th scope="col">Nomor Induk</th><th scope="col">Posisi</th><th scope="col">Aksi</th></tr></thead><tbody>
     @forelse($members as $m)
       <tr>
         <td><b>{{ $m->full_name }}</b></td>
         <td class="mono">{{ $m->identifier }}</td>
-        <td>{{ $m->name }} <span class="mono">{{ $m->code }}</span></td>
+        <td>
+          {{ $m->name }} <span class="mono">{{ $m->code }}</span>
+          @if($m->substitution_id)
+            <p class="status status-on">Pengganti sementara hingga {{ \Illuminate\Support\Carbon::parse($m->substitute_expires_at)->timezone(config('app.timezone'))->format('d/m/Y H:i') }}</p>
+          @endif
+        </td>
         <td>
           @if($canManageThisClass)
             <form method="post" action="{{ $basePath }}/organization/classes/{{ $classId }}/positions/{{ $m->position_id }}/revoke">@csrf
@@ -147,6 +152,35 @@
               <input type="text" name="reason" placeholder="Alasan (opsional)">
               <button class="btn btn-ghost btn-xs" type="submit">Cabut</button>
             </form>
+            @unless($m->substitution_id)
+              <form method="post" action="{{ $basePath }}/organization/classes/{{ $classId }}/positions/{{ $m->position_id }}/substitute" class="form-grid">
+                @csrf
+                <fieldset>
+                  <legend>Atur pengganti untuk {{ $m->full_name }}</legend>
+                  <input type="hidden" name="original_membership_id" value="{{ $m->id }}">
+                  <label for="substitute-student-{{ $m->id }}">Siswa pengganti</label>
+                  <select id="substitute-student-{{ $m->id }}" name="substitute_student_id" required>
+                    <option value="">Pilih siswa</option>
+                    @foreach($students as $student)
+                      @if((int) $student->id !== (int) $m->student_id)
+                        <option value="{{ $student->id }}" @selected(old('original_membership_id') == $m->id && old('substitute_student_id') == $student->id)>
+                          {{ $student->full_name }} ({{ $student->identifier }})
+                        </option>
+                      @endif
+                    @endforeach
+                  </select>
+                  <label for="substitute-duration-type-{{ $m->id }}">Satuan durasi</label>
+                  <select id="substitute-duration-type-{{ $m->id }}" name="duration_type" required>
+                    <option value="day" @selected(old('original_membership_id') == $m->id && old('duration_type') === 'day')>Hari</option>
+                    <option value="week" @selected(old('original_membership_id') == $m->id && old('duration_type') === 'week')>Minggu</option>
+                    <option value="month" @selected(old('original_membership_id') == $m->id && old('duration_type') === 'month')>Bulan</option>
+                  </select>
+                  <label for="substitute-duration-value-{{ $m->id }}">Durasi (1–365)</label>
+                  <input id="substitute-duration-value-{{ $m->id }}" type="number" name="duration_value" min="1" max="365" value="{{ old('original_membership_id') == $m->id ? old('duration_value', 1) : 1 }}" required>
+                  <button class="btn btn-light btn-xs" type="submit">Tetapkan pengganti</button>
+                </fieldset>
+              </form>
+            @endunless
           @endif
         </td>
       </tr>

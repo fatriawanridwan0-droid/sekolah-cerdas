@@ -54,6 +54,7 @@ class OrgService
 
     public static function currentMemberships(int $classId)
     {
+        self::expireDueSubstitutions($classId);
         $today = now()->toDateString();
 
         return DB::table('org_memberships as m')
@@ -69,6 +70,237 @@ class OrgService
                         ->where('p.status', 'active');
                 });
             });
+    }
+
+    public static function substitutePosition(
+        int $classId,
+        int $positionId,
+        int $originalMembershipId,
+        int $substituteStudentId,
+        string $durationType,
+        int $durationValue,
+        int $actorId
+    ): int {
+        if (!in_array($durationType, ['day', 'week', 'month'], true) || $durationValue < 1 || $durationValue > 365) {
+            throw new OrgException('Durasi pengganti tidak valid.');
+        }
+
+        return DB::transaction(function () use ($classId, $positionId, $originalMembershipId, $substituteStudentId, $durationType, $durationValue, $actorId) {
+            $original = self::currentMemberships($classId)
+                ->where('m.id', $originalMembershipId)
+                ->where('m.position_id', $positionId)
+                ->lockForUpdate()
+                ->first();
+
+            if (!$original) {
+                throw new OrgException('Pemegang jabatan aktif tidak ditemukan.');
+            }
+
+            if (self::currentMemberships($classId)
+                ->where('m.position_id', $positionId)
+                ->where('m.id', '!=', $originalMembershipId)
+                ->exists()) {
+                throw new OrgException('Posisi memiliki lebih dari satu pemegang aktif. Periksa data keanggotaan sebelum menetapkan pengganti.');
+            }
+
+            if (DB::table('org_membership_substitutions')
+                ->where('original_membership_id', $originalMembershipId)
+                ->where('status', 'active')
+                ->exists()) {
+                throw new OrgException('Jabatan ini sudah memiliki pengganti aktif.');
+            }
+
+            $student = DB::table('users')
+                ->where('id', $substituteStudentId)
+                ->where('role', 'student')
+                ->where('class_id', $classId)
+                ->where('is_active', 1)
+                ->first();
+
+            if (!$student || $substituteStudentId === (int) $original->student_id) {
+                throw new OrgException('Siswa pengganti harus siswa aktif lain di kelas ini.');
+            }
+
+            if (!self::positionActiveForClass($classId, $positionId)) {
+                throw new OrgException('Posisi tidak aktif untuk kelas ini.');
+            }
+
+            $expiresAt = match ($durationType) {
+                'day' => now()->addDays($durationValue),
+                'week' => now()->addWeeks($durationValue),
+                'month' => now()->addMonths($durationValue),
+            };
+            $today = now()->toDateString();
+            $code = DB::table('org_positions')->where('id', $positionId)->value('code');
+
+            DB::table('org_memberships')->where('id', $originalMembershipId)
+                // Keep the original history row but suspend its active role until expiry.
+                ->update(['status' => 'suspended', 'updated_at' => now()]);
+
+            $substituteMembershipId = DB::table('org_memberships')->insertGetId([
+                'tenant_id' => $original->tenant_id,
+                'period_id' => $original->period_id,
+                'class_id' => $classId,
+                'position_id' => $positionId,
+                'student_id' => $substituteStudentId,
+                'start_date' => $today,
+                'status' => 'active',
+                'appointed_by' => $actorId,
+                'appointment_reason' => "Pengganti sementara hingga {$expiresAt->toDateTimeString()}",
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            $substitutionId = DB::table('org_membership_substitutions')->insertGetId([
+                'tenant_id' => $original->tenant_id,
+                'class_id' => $classId,
+                'position_id' => $positionId,
+                'original_membership_id' => $originalMembershipId,
+                'substitute_membership_id' => $substituteMembershipId,
+                'expires_at' => $expiresAt,
+                'status' => 'active',
+                'created_by' => $actorId,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            $legacyType = self::LEGACY_MAP[$code] ?? null;
+            if ($legacyType) {
+                DB::table('class_student_roles')
+                    ->where('class_id', $classId)
+                    ->where('student_user_id', $original->student_id)
+                    ->where('role_type', $legacyType)
+                    ->where('status', 'active')
+                    ->update(['status' => 'ended', 'updated_at' => now()]);
+
+                DB::table('class_student_roles')->updateOrInsert(
+                    ['class_id' => $classId, 'student_user_id' => $substituteStudentId, 'role_type' => $legacyType],
+                    ['status' => 'active', 'assigned_by' => $actorId, 'approved_by' => $actorId, 'approved_at' => now(), 'updated_at' => now(), 'created_at' => now()]
+                );
+            }
+
+            DB::table('org_appointments')->insert([
+                'tenant_id' => $original->tenant_id,
+                'period_id' => $original->period_id,
+                'class_id' => $classId,
+                'position_id' => $positionId,
+                'student_id' => $substituteStudentId,
+                'decision_type' => 'temporary',
+                'decision_reason' => "Menggantikan membership #{$originalMembershipId}",
+                'appointed_by' => $actorId,
+                'approved_at' => now(),
+                'start_date' => $today,
+                'end_date' => $expiresAt->toDateString(),
+                'status' => 'active',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            return $substitutionId;
+        });
+    }
+
+    public static function expireDueSubstitutions(?int $classId = null): int
+    {
+        $query = DB::table('org_membership_substitutions')
+            ->where('status', 'active')
+            ->where('expires_at', '<=', now())
+            ->orderBy('id')
+            ->limit(500);
+
+        if ($classId !== null) {
+            $query->where('class_id', $classId);
+        }
+
+        $expiredCount = 0;
+        foreach ($query->pluck('id') as $substitutionId) {
+            if (self::completeSubstitution((int) $substitutionId)) {
+                $expiredCount++;
+            }
+        }
+
+        return $expiredCount;
+    }
+
+    private static function completeSubstitution(int $substitutionId): bool
+    {
+        return DB::transaction(function () use ($substitutionId) {
+            $substitution = DB::table('org_membership_substitutions')
+                ->where('id', $substitutionId)
+                ->lockForUpdate()
+                ->first();
+
+            if (!$substitution || $substitution->status !== 'active' || $substitution->expires_at > now()->toDateTimeString()) {
+                return false;
+            }
+
+            $original = DB::table('org_memberships')->where('id', $substitution->original_membership_id)->first();
+            $replacement = DB::table('org_memberships')->where('id', $substitution->substitute_membership_id)->first();
+            $today = now()->toDateString();
+            $periodActive = !$original || !$original->period_id
+                || DB::table('org_periods')->where('id', $original->period_id)->where('status', 'active')->exists();
+            $originalInDateRange = $original
+                && (!$original->end_date || $original->end_date >= $today);
+            $restoreOriginal = $original
+                && $original->status === 'suspended'
+                && $periodActive
+                && $originalInDateRange;
+
+            if ($replacement && $replacement->status === 'active') {
+                DB::table('org_memberships')->where('id', $replacement->id)
+                    ->update(['status' => 'ended', 'end_date' => $today, 'updated_at' => now()]);
+            }
+
+            if ($original && $original->status === 'suspended') {
+                DB::table('org_memberships')->where('id', $original->id)
+                    ->update([
+                        'status' => $restoreOriginal ? 'active' : 'ended',
+                        'end_date' => $restoreOriginal ? $original->end_date : ($original->end_date ?: $today),
+                        'updated_at' => now(),
+                    ]);
+            }
+
+            DB::table('org_membership_substitutions')->where('id', $substitutionId)
+                ->update(['status' => 'completed', 'updated_at' => now()]);
+
+            $code = DB::table('org_positions')->where('id', $substitution->position_id)->value('code');
+            $legacyType = self::LEGACY_MAP[$code] ?? null;
+            if ($legacyType && $replacement) {
+                DB::table('class_student_roles')
+                    ->where('class_id', $substitution->class_id)
+                    ->where('student_user_id', $replacement->student_id)
+                    ->where('role_type', $legacyType)
+                    ->where('status', 'active')
+                    ->update(['status' => 'ended', 'updated_at' => now()]);
+            }
+            if ($legacyType && $restoreOriginal) {
+                DB::table('class_student_roles')->updateOrInsert(
+                    ['class_id' => $substitution->class_id, 'student_user_id' => $original->student_id, 'role_type' => $legacyType],
+                    ['status' => 'active', 'assigned_by' => $original->appointed_by, 'approved_by' => $original->appointed_by, 'approved_at' => now(), 'updated_at' => now(), 'created_at' => now()]
+                );
+            }
+
+            if ($replacement) {
+                DB::table('org_appointments')
+                    ->where('class_id', $substitution->class_id)
+                    ->where('position_id', $substitution->position_id)
+                    ->where('student_id', $replacement->student_id)
+                    ->where('decision_type', 'temporary')
+                    ->where('status', 'active')
+                    ->update(['status' => 'ended', 'end_date' => $today, 'updated_at' => now()]);
+            }
+
+            Notify::sendMany(
+                array_filter([$original->student_id ?? null, $replacement->student_id ?? null]),
+                'Masa jabatan pengganti berakhir',
+                'Masa jabatan sementara telah berakhir dan perubahan peran kelas telah diperbarui.',
+                '/student/organization',
+                'role_assignment',
+                ['class_id' => $substitution->class_id, 'position_id' => $substitution->position_id]
+            );
+
+            return true;
+        });
     }
 
     public static function hasActiveMembership(int $studentId, int $classId, string $positionCode): bool
@@ -101,6 +333,12 @@ class OrgService
             $code = DB::table('org_positions')->where('id', $positionId)->value('code');
 
             DB::table('org_memberships')
+                ->where('class_id', $classId)->where('position_id', $positionId)->whereIn('status', ['active', 'suspended'])
+                ->update(['status' => 'ended', 'end_date' => $today, 'updated_at' => now()]);
+            DB::table('org_membership_substitutions')
+                ->where('class_id', $classId)->where('position_id', $positionId)->where('status', 'active')
+                ->update(['status' => 'completed', 'updated_at' => now()]);
+            DB::table('org_appointments')
                 ->where('class_id', $classId)->where('position_id', $positionId)->where('status', 'active')
                 ->update(['status' => 'ended', 'end_date' => $today, 'updated_at' => now()]);
 
@@ -147,6 +385,51 @@ class OrgService
                 return;
             }
             $today = now()->toDateString();
+
+            $substitution = DB::table('org_membership_substitutions')
+                ->where('substitute_membership_id', $membershipId)
+                ->where('status', 'active')
+                ->lockForUpdate()
+                ->first();
+
+            if ($substitution) {
+                $original = DB::table('org_memberships')->where('id', $substitution->original_membership_id)->first();
+                $periodActive = !$original || !$original->period_id
+                    || DB::table('org_periods')->where('id', $original->period_id)->where('status', 'active')->exists();
+                $restoreOriginal = $original
+                    && $original->status === 'suspended'
+                    && $periodActive
+                    && (!$original->end_date || $original->end_date >= $today);
+
+                DB::table('org_membership_substitutions')->where('id', $substitution->id)
+                    ->update(['status' => 'cancelled', 'updated_at' => now()]);
+                if ($original && $original->status === 'suspended') {
+                    DB::table('org_memberships')->where('id', $original->id)
+                        ->update([
+                            'status' => $restoreOriginal ? 'active' : 'ended',
+                            'end_date' => $restoreOriginal ? $original->end_date : ($original->end_date ?: $today),
+                            'updated_at' => now(),
+                        ]);
+                }
+
+                $originalCode = DB::table('org_positions')->where('id', $m->position_id)->value('code');
+                $originalLegacyType = self::LEGACY_MAP[$originalCode] ?? null;
+                if ($originalLegacyType && $restoreOriginal) {
+                    DB::table('class_student_roles')->updateOrInsert(
+                        ['class_id' => $m->class_id, 'student_user_id' => $original->student_id, 'role_type' => $originalLegacyType],
+                        ['status' => 'active', 'assigned_by' => $original->appointed_by, 'approved_by' => $original->appointed_by, 'approved_at' => now(), 'updated_at' => now(), 'created_at' => now()]
+                    );
+                }
+
+                DB::table('org_appointments')
+                    ->where('class_id', $m->class_id)
+                    ->where('position_id', $m->position_id)
+                    ->where('student_id', $m->student_id)
+                    ->where('decision_type', 'temporary')
+                    ->where('status', 'active')
+                    ->update(['status' => 'ended', 'end_date' => $today, 'updated_at' => now()]);
+            }
+
             DB::table('org_memberships')->where('id', $membershipId)
                 ->update(['status' => $decisionType === 'resigned' ? 'resigned' : 'revoked', 'end_date' => $today, 'updated_at' => now()]);
 
@@ -226,6 +509,25 @@ class OrgService
             foreach (DB::table('org_memberships')->where('class_id', $classId)->where('position_id', $positionId)->where('status', 'active')->pluck('id') as $mid) {
                 self::revokeMembership((int) $mid, $actorId ?? 0, 'revoked', 'Posisi tidak aktif');
             }
+            DB::table('org_membership_substitutions')
+                ->where('class_id', $classId)->where('position_id', $positionId)->where('status', 'active')
+                ->update(['status' => 'cancelled', 'updated_at' => now()]);
+            DB::table('org_memberships')
+                ->where('class_id', $classId)
+                ->where('position_id', $positionId)
+                ->whereIn('status', ['active', 'suspended'])
+                ->update(['status' => 'revoked', 'end_date' => now()->toDateString(), 'updated_at' => now()]);
+            DB::table('org_appointments')
+                ->where('class_id', $classId)
+                ->where('position_id', $positionId)
+                ->where('status', 'active')
+                ->update(['status' => 'ended', 'end_date' => now()->toDateString(), 'updated_at' => now()]);
+            $legacyType = self::LEGACY_MAP[DB::table('org_positions')->where('id', $positionId)->value('code')] ?? null;
+            if ($legacyType) {
+                DB::table('class_student_roles')->where('class_id', $classId)
+                    ->where('role_type', $legacyType)->where('status', 'active')
+                    ->update(['status' => 'ended', 'updated_at' => now()]);
+            }
         }
     }
 
@@ -284,6 +586,58 @@ class OrgService
         $p = DB::table('org_periods')->where('id', $periodId)->first();
         if (!$p) { throw new OrgException("Periode tidak ditemukan."); }
         if ($p->status !== 'active') { throw new OrgException("Hanya periode aktif yang dapat diakhiri."); }
-        DB::table('org_periods')->where('id', $periodId)->update(['status' => 'ended', 'updated_at' => now()]);
+        DB::transaction(function () use ($periodId, $p) {
+            $substitutions = DB::table('org_membership_substitutions as s')
+                ->join('org_memberships as original', 'original.id', '=', 's.original_membership_id')
+                ->join('org_memberships as replacement', 'replacement.id', '=', 's.substitute_membership_id')
+                ->where('s.class_id', $p->class_id)
+                ->where('s.status', 'active')
+                ->where('original.period_id', $periodId)
+                ->select('s.*', 'original.student_id as original_student_id', 'replacement.student_id as substitute_student_id')
+                ->lockForUpdate()
+                ->get();
+
+            foreach ($substitutions as $substitution) {
+                DB::table('org_membership_substitutions')->where('id', $substitution->id)
+                    ->update(['status' => 'cancelled', 'updated_at' => now()]);
+                DB::table('org_memberships')
+                    ->whereIn('id', [$substitution->original_membership_id, $substitution->substitute_membership_id])
+                    ->whereIn('status', ['active', 'suspended'])
+                    ->update(['status' => 'ended', 'end_date' => now()->toDateString(), 'updated_at' => now()]);
+
+                $code = DB::table('org_positions')->where('id', $substitution->position_id)->value('code');
+                $legacyType = self::LEGACY_MAP[$code] ?? null;
+                if ($legacyType) {
+                    DB::table('class_student_roles')
+                        ->where('class_id', $substitution->class_id)
+                        ->whereIn('student_user_id', [
+                            $substitution->original_student_id,
+                            $substitution->substitute_student_id,
+                        ])
+                        ->where('role_type', $legacyType)
+                        ->where('status', 'active')
+                        ->update(['status' => 'ended', 'updated_at' => now()]);
+                }
+
+                DB::table('org_appointments')
+                    ->where('class_id', $substitution->class_id)
+                    ->where('position_id', $substitution->position_id)
+                    ->whereIn('student_id', [$substitution->original_student_id, $substitution->substitute_student_id])
+                    ->where('status', 'active')
+                    ->update(['status' => 'ended', 'end_date' => now()->toDateString(), 'updated_at' => now()]);
+
+                Notify::sendMany(
+                    [(int) $substitution->original_student_id, (int) $substitution->substitute_student_id],
+                    'Periode organisasi berakhir',
+                    'Periode organisasi berakhir sebelum masa pengganti selesai; penugasan sementara telah ditutup.',
+                    '/student/organization',
+                    'role_assignment',
+                    ['class_id' => $substitution->class_id, 'position_id' => $substitution->position_id]
+                );
+            }
+
+            DB::table('org_periods')->where('id', $periodId)
+                ->update(['status' => 'ended', 'updated_at' => now()]);
+        });
     }
 }

@@ -4,6 +4,7 @@ use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
+use App\Support\OrgService;
 use App\Services\StudentReports\StudentReportWorkflowService;
 
 Artisan::command('inspire', function () {
@@ -28,4 +29,11 @@ Artisan::command('student-reports:expire-unanswered', function (StudentReportWor
 })->purpose('Mark student reports unanswered after their response deadline');
 
 Schedule::command('student-reports:expire-unanswered')->everyFiveMinutes()->withoutOverlapping();
+
+Artisan::command('organization:expire-substitutions', function () {
+    $expired = OrgService::expireDueSubstitutions();
+    $this->info("Organization substitutions completed: {$expired}");
+})->purpose('Restore original class officers after temporary substitutions expire');
+
+Schedule::command('organization:expire-substitutions')->everyMinute()->withoutOverlapping();
 

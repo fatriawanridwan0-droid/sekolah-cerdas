@@ -65,6 +65,68 @@ class OrganizationController extends Controller
         return $homeroomClasses->isNotEmpty();
     }
 
+    public function substitutePosition(Request $request, int $classId, int $positionId)
+    {
+        $this->authorizeClassManager($classId);
+        $data = $request->validate([
+            'original_membership_id' => ['required', 'integer'],
+            'substitute_student_id' => ['required', 'integer', 'exists:users,id'],
+            'duration_type' => ['required', 'in:day,week,month'],
+            'duration_value' => ['required', 'integer', 'min:1', 'max:365'],
+        ]);
+
+        try {
+            $substitutionId = OrgService::substitutePosition(
+                $classId,
+                $positionId,
+                (int) $data['original_membership_id'],
+                (int) $data['substitute_student_id'],
+                $data['duration_type'],
+                (int) $data['duration_value'],
+                (int) $request->user()->id
+            );
+        } catch (OrgException $exception) {
+            return back()->withInput()->with('flash', ['type' => 'danger', 'message' => $exception->getMessage()]);
+        }
+
+        $substitution = DB::table('org_membership_substitutions')->where('id', $substitutionId)->first();
+        $substitute = DB::table('org_memberships as m')
+            ->join('users as u', 'u.id', '=', 'm.student_id')
+            ->where('m.id', $substitution->substitute_membership_id)
+            ->first(['m.student_id', 'u.full_name']);
+        $original = DB::table('org_memberships as m')
+            ->join('users as u', 'u.id', '=', 'm.student_id')
+            ->where('m.id', $substitution->original_membership_id)
+            ->first(['m.student_id', 'u.full_name']);
+        $expiresAt = \Illuminate\Support\Carbon::parse($substitution->expires_at)->timezone(config('app.timezone'));
+
+        Notify::send(
+            (int) $substitute->student_id,
+            'Jabatan sementara ditetapkan',
+            "Anda menggantikan {$original->full_name} hingga {$expiresAt->format('d/m/Y H:i')}.",
+            '/student/organization',
+            'role_assignment',
+            ['position_id' => $positionId, 'class_id' => $classId, 'substitution_id' => $substitutionId]
+        );
+        Notify::send(
+            (int) $original->student_id,
+            'Pengganti sementara ditetapkan',
+            "{$substitute->full_name} akan menggantikan Anda hingga {$expiresAt->format('d/m/Y H:i')}.",
+            '/student/organization',
+            'role_assignment',
+            ['position_id' => $positionId, 'class_id' => $classId, 'substitution_id' => $substitutionId]
+        );
+        Audit::log($request, 'organization.position_substituted', 'org_membership_substitution', $substitutionId, [
+            'class_id' => $classId,
+            'position_id' => $positionId,
+            'original_student_id' => $original->student_id,
+            'substitute_student_id' => $substitute->student_id,
+            'expires_at' => $expiresAt->toDateTimeString(),
+        ]);
+
+        return back()->with('flash', ['type' => 'success', 'message' => "Pengganti jabatan aktif hingga {$expiresAt->format('d/m/Y H:i')}."]);
+    }
+
     // ---------- Index organisasi (kelola) ----------
 
     public function index(Request $request)
@@ -152,11 +214,15 @@ class OrganizationController extends Controller
             $members = OrgService::currentMemberships($classId)
                 ->join('org_positions as p', 'p.id', '=', 'm.position_id')
                 ->join('users as u', 'u.id', '=', 'm.student_id')
+                ->leftJoin('org_membership_substitutions as os', function ($join) {
+                    $join->on('os.substitute_membership_id', '=', 'm.id')
+                        ->where('os.status', '=', 'active');
+                })
                 ->leftJoin('org_class_positions as ocp', function ($join) use ($classId) {
                     $join->on('ocp.position_id', '=', 'm.position_id')->where('ocp.class_id', '=', $classId);
                 })
                 ->where('m.class_id', $classId)
-                ->select('m.id', 'm.position_id', 'm.student_id', 'p.code', DB::raw('COALESCE(ocp.name_override, p.name) as name'), 'u.full_name', 'u.identifier')
+                ->select('m.id', 'm.position_id', 'm.student_id', 'p.code', 'os.id as substitution_id', 'os.expires_at as substitute_expires_at', DB::raw('COALESCE(ocp.name_override, p.name) as name'), 'u.full_name', 'u.identifier')
                 ->orderBy('p.sort_order')
                 ->get();
             $students = DB::table('users')
