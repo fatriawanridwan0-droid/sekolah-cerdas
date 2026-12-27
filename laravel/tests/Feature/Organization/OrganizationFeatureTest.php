@@ -436,4 +436,54 @@ class OrganizationFeatureTest extends TestCase
         // Verify memberships were created
         $this->assertGreaterThan(0, OrganizationMembership::count());
     }
+
+    public function test_membership_from_ended_period_is_not_current_or_blocking_a_new_appointment()
+    {
+        DB::table('users')->where('id', $this->siswa->id)
+            ->update(['class_id' => $this->classRoom->id]);
+        $positionId = DB::table('org_positions')->where('code', 'ketua_kelas')->value('id');
+        $endedPeriodId = DB::table('org_periods')->insertGetId([
+            'tenant_id' => 1,
+            'class_id' => $this->classRoom->id,
+            'name' => 'Periode lama',
+            'status' => 'ended',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $oldMembershipId = DB::table('org_memberships')->insertGetId([
+            'tenant_id' => 1,
+            'period_id' => $endedPeriodId,
+            'class_id' => $this->classRoom->id,
+            'position_id' => $positionId,
+            'student_id' => $this->siswa->id,
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->assertFalse(
+            OrgService::currentMemberships($this->classRoom->id)
+                ->where('m.id', $oldMembershipId)
+                ->exists()
+        );
+        DB::table('classes')->where('id', $this->classRoom->id)
+            ->update(['homeroom_teacher_id' => $this->teacher->id]);
+        $this->actingAs($this->teacher)
+            ->get('/teacher/organization?class_id=' . $this->classRoom->id)
+            ->assertOk()
+            ->assertViewHas('members', function ($members) use ($oldMembershipId) {
+                return $members->doesntContain(fn ($member) => (int) $member->id === $oldMembershipId);
+            });
+
+        $newMembershipId = OrgService::assignPosition(
+            $this->classRoom->id,
+            (int) $positionId,
+            (int) $this->siswa->id,
+            (int) $this->teacher->id
+        );
+
+        $this->assertNotSame($oldMembershipId, $newMembershipId);
+        $this->assertSame('ended', DB::table('org_memberships')->where('id', $oldMembershipId)->value('status'));
+        $this->assertSame('active', DB::table('org_memberships')->where('id', $newMembershipId)->value('status'));
+    }
 }

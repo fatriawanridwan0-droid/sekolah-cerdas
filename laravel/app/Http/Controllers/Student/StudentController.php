@@ -96,6 +96,12 @@ class StudentController extends Controller
         if (! $assignment) {
             return redirect('/student/assignments')->with('flash', ['type' => 'danger', 'message' => 'Tugas tidak ditemukan atau bukan untuk kelas Anda.']);
         }
+        $hasIndividualRecipients = DB::table('assignment_recipients')
+            ->where('assignment_id', $assignment->id)->whereNotNull('student_id')->exists();
+        if ($hasIndividualRecipients && ! DB::table('assignment_recipients')
+            ->where('assignment_id', $assignment->id)->where('student_id', $user->id)->exists()) {
+            return redirect('/student/assignments')->with('flash', ['type' => 'warning', 'message' => 'Anda bukan penerima tugas ini.']);
+        }
         $excluded = DB::table('assignment_exclusions')->where('assignment_id', $assignment->id)->where('student_id', $user->id)->exists();
         if ($excluded) {
             return redirect('/student/assignments')->with('flash', ['type' => 'warning', 'message' => 'Anda dikecualikan dari tugas ini oleh guru.']);

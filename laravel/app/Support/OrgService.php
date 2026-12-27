@@ -52,18 +52,34 @@ class OrgService
         return $id ? (int) $id : null;
     }
 
+    public static function currentMemberships(int $classId)
+    {
+        $today = now()->toDateString();
+
+        return DB::table('org_memberships as m')
+            ->where('m.class_id', $classId)
+            ->where('m.status', 'active')
+            ->where(fn ($query) => $query->whereNull('m.start_date')->orWhereDate('m.start_date', '<=', $today))
+            ->where(fn ($query) => $query->whereNull('m.end_date')->orWhereDate('m.end_date', '>=', $today))
+            ->where(function ($query) {
+                $query->whereNull('m.period_id')->orWhereExists(function ($period) {
+                    $period->selectRaw('1')
+                        ->from('org_periods as p')
+                        ->whereColumn('p.id', 'm.period_id')
+                        ->where('p.status', 'active');
+                });
+            });
+    }
+
     public static function hasActiveMembership(int $studentId, int $classId, string $positionCode): bool
     {
         $pid = self::positionIdByCode($positionCode);
         if (!$pid) {
             return false;
         }
-        $today = now()->toDateString();
-        return DB::table('org_memberships')
-            ->where('student_id', $studentId)->where('class_id', $classId)->where('position_id', $pid)
-            ->where('status', 'active')
-            ->where(fn($q) => $q->whereNull('start_date')->orWhereDate('start_date', '<=', $today))
-            ->where(fn($q) => $q->whereNull('end_date')->orWhereDate('end_date', '>=', $today))
+        return self::currentMemberships($classId)
+            ->where('m.student_id', $studentId)
+            ->where('m.position_id', $pid)
             ->exists();
     }
 
@@ -221,7 +237,7 @@ class OrgService
         $student = DB::table('users')->where('id', $studentId)->first();
         if (!$student || $student->role !== 'student' || (int) $student->class_id !== (int) $classId) { throw new OrgException("Siswa tidak anggota kelas ini."); }
         if (self::hasActiveMembership($studentId, $classId, $position->code)) { throw new OrgException("Siswa sudah memegang posisi ini."); }
-        if (DB::table('org_memberships')->where('class_id', $classId)->where('position_id', $positionId)->where('status', 'active')->exists()) { throw new OrgException("Posisi sudah dipenuhi oleh siswa lain."); }
+        if (self::currentMemberships($classId)->where('m.position_id', $positionId)->exists()) { throw new OrgException("Posisi sudah dipenuhi oleh siswa lain."); }
         return self::appoint($classId, $positionId, $studentId, $actorId ?? 0, 'appointed', $reason, null);
     }
 
@@ -232,8 +248,11 @@ class OrgService
 
     public static function revokePosition(int $classId, int $positionId, int $studentId, ?int $actorId = null, ?string $reason = null): void
     {
-        $m = self::findPositionMembership($classId, $positionId, $studentId);
-        if (!$m || $m->status !== 'active') { throw new OrgException("Tidak ditemukan keanggotaan aktif untuk posisi ini."); }
+        $m = self::currentMemberships($classId)
+            ->where('m.position_id', $positionId)
+            ->where('m.student_id', $studentId)
+            ->first();
+        if (!$m) { throw new OrgException("Tidak ditemukan keanggotaan aktif untuk posisi ini."); }
         self::revokeMembership((int) $m->id, $actorId ?? 0, 'revoked', $reason);
     }
 

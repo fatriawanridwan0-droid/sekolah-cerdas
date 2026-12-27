@@ -149,14 +149,13 @@ class OrganizationController extends Controller
             }
 
             $positionRows = OrgService::classPositionRows($classId);
-            $members = DB::table('org_memberships as m')
+            $members = OrgService::currentMemberships($classId)
                 ->join('org_positions as p', 'p.id', '=', 'm.position_id')
                 ->join('users as u', 'u.id', '=', 'm.student_id')
                 ->leftJoin('org_class_positions as ocp', function ($join) use ($classId) {
                     $join->on('ocp.position_id', '=', 'm.position_id')->where('ocp.class_id', '=', $classId);
                 })
                 ->where('m.class_id', $classId)
-                ->where('m.status', 'active')
                 ->select('m.id', 'm.position_id', 'm.student_id', 'p.code', DB::raw('COALESCE(ocp.name_override, p.name) as name'), 'u.full_name', 'u.identifier')
                 ->orderBy('p.sort_order')
                 ->get();

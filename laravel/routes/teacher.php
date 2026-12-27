@@ -26,6 +26,7 @@ Route::middleware(['auth', 'role:teacher', 'permission:teacher.access'])->prefix
     Route::post('/attendance/{classId}/delete', [TeacherController::class, 'destroyAttendance'])->middleware('permission:attendance.delete');
 
     Route::get('/assignments', [TeacherController::class, 'assignments'])->middleware('permission:assignments.view');
+    Route::get('/assignments/create', [TeacherController::class, 'createAssignment'])->middleware('permission:assignments.create');
     Route::get('/assignments/import', [TeacherController::class, 'importAssignment'])->middleware('permission:assignments.create');
     Route::post('/assignments/import/preview', [TeacherController::class, 'previewImportAssignment'])->middleware('permission:assignments.create');
     Route::post('/assignments/import/bulk', [TeacherController::class, 'bulkImportAssignment'])->middleware('permission:assignments.create');

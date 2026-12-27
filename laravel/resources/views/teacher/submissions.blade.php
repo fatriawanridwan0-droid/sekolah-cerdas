@@ -141,6 +141,7 @@
   </div>
 </div>
 
+@include('partials.pagination', ['paginator' => $submissions, 'label' => 'pengumpulan'])
 @push('scripts')
 <script>
 (function(){

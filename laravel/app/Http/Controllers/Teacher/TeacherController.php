@@ -144,22 +144,110 @@ class TeacherController extends Controller
             ->with('flash', ['type' => 'success', 'message' => "Absensi berhasil disimpan untuk {$total} siswa."]);
     }
 
+    private function constrainAssignmentTargets($query, string $assignmentAlias, string $studentAlias)
+    {
+        return $query->where($studentAlias.'.role', 'student')
+            ->where($studentAlias.'.is_active', 1)
+            ->whereColumn($studentAlias.'.class_id', $assignmentAlias.'.class_id')
+            ->whereNotExists(function ($q) use ($assignmentAlias, $studentAlias) {
+                $q->selectRaw('1')->from('assignment_exclusions as ex')
+                    ->whereColumn('ex.assignment_id', $assignmentAlias.'.id')
+                    ->whereColumn('ex.student_id', $studentAlias.'.id');
+            })
+            ->where(function ($scope) use ($assignmentAlias, $studentAlias) {
+                $scope->whereExists(function ($q) use ($assignmentAlias, $studentAlias) {
+                    $q->selectRaw('1')->from('assignment_recipients as ar')
+                        ->whereColumn('ar.assignment_id', $assignmentAlias.'.id')
+                        ->whereColumn('ar.student_id', $studentAlias.'.id');
+                })->orWhere(function ($classRecipients) use ($assignmentAlias) {
+                    $classRecipients->whereNotExists(function ($q) use ($assignmentAlias) {
+                        $q->selectRaw('1')->from('assignment_recipients as individual')
+                            ->whereColumn('individual.assignment_id', $assignmentAlias.'.id')
+                            ->whereNotNull('individual.student_id');
+                    })->where(function ($allClass) use ($assignmentAlias) {
+                        $allClass->whereNotExists(function ($q) use ($assignmentAlias) {
+                            $q->selectRaw('1')->from('assignment_recipients as any_recipient')
+                                ->whereColumn('any_recipient.assignment_id', $assignmentAlias.'.id');
+                        })->orWhereExists(function ($q) use ($assignmentAlias) {
+                            $q->selectRaw('1')->from('assignment_recipients as class_recipient')
+                                ->whereColumn('class_recipient.assignment_id', $assignmentAlias.'.id')
+                                ->whereColumn('class_recipient.class_id', $assignmentAlias.'.class_id')
+                                ->whereNull('class_recipient.student_id');
+                        });
+                    });
+                });
+            });
+    }
+
     public function assignments(Request $request)
     {
-        $assignments = DB::table('assignments as a')
+        $filters = $request->validate([
+            'search' => ['nullable', 'string', 'max:180'],
+            'class_id' => ['nullable', 'integer', 'min:1'],
+            'subject_id' => ['nullable', 'integer', 'min:1'],
+            'status' => ['nullable', 'in:draft,scheduled,published'],
+            'created_from' => ['nullable', 'date_format:Y-m-d'],
+            'created_to' => ['nullable', 'date_format:Y-m-d'],
+            'due_from' => ['nullable', 'date_format:Y-m-d'],
+            'due_to' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+        $targetCounts = DB::table('assignments as target_assignment')
+            ->join('users as target_student', 'target_student.class_id', '=', 'target_assignment.class_id')
+            ->whereColumn('target_assignment.id', 'a.id');
+        $this->constrainAssignmentTargets($targetCounts, 'target_assignment', 'target_student');
+        $targetCounts->selectRaw('COUNT(DISTINCT target_student.id)');
+
+        $submittedCounts = DB::table('assignments as target_assignment')
+            ->join('assignment_submissions as target_submission', 'target_submission.assignment_id', '=', 'target_assignment.id')
+            ->join('users as target_student', 'target_student.id', '=', 'target_submission.student_id')
+            ->whereColumn('target_assignment.id', 'a.id');
+        $this->constrainAssignmentTargets($submittedCounts, 'target_assignment', 'target_student');
+        $submittedCounts->selectRaw('COUNT(DISTINCT target_student.id)');
+
+        $assignmentsQuery = DB::table('assignments as a')
             ->join('classes as c', 'c.id', '=', 'a.class_id')
             ->join('subjects as s', 's.id', '=', 'a.subject_id')
             ->where('a.teacher_id', $request->user()->id)
-            ->select('a.*', 'c.name as class_name', 's.name as subject_name',
-                DB::raw('(SELECT COUNT(*) FROM assignment_submissions sub WHERE sub.assignment_id=a.id) as submission_count'))
-            ->orderByDesc('a.created_at')->limit(100)->get();
+            ->select('a.*', 'c.name as class_name', 's.name as subject_name')
+            ->selectSub($targetCounts, 'target_count')
+            ->selectSub($submittedCounts, 'submission_count');
+        if (!empty($filters['search'])) {
+            $assignmentsQuery->where('a.title', 'like', '%'.$filters['search'].'%');
+        }
+        foreach (['class_id' => 'a.class_id', 'subject_id' => 'a.subject_id', 'status' => 'a.status'] as $filter => $column) {
+            if (!empty($filters[$filter])) {
+                $assignmentsQuery->where($column, $filters[$filter]);
+            }
+        }
+        foreach (['created_from' => 'a.created_at', 'created_to' => 'a.created_at', 'due_from' => 'a.due_at', 'due_to' => 'a.due_at'] as $filter => $column) {
+            if (!empty($filters[$filter])) {
+                $from = substr($filter, -5) === '_from';
+                $date = $from
+                    ? $filters[$filter]
+                    : (new \DateTimeImmutable($filters[$filter], new \DateTimeZone(config('app.timezone'))))->modify('+1 day')->format('Y-m-d');
+                $assignmentsQuery->where($column, $from ? '>=' : '<', $date.' 00:00:00');
+            }
+        }
+        $assignments = $assignmentsQuery->orderByDesc('a.created_at')->orderByDesc('a.id')->paginate(20)->withQueryString();
         $options = DB::table('teaching_assignments as ta')
             ->join('classes as c', 'c.id', '=', 'ta.class_id')
             ->join('subjects as s', 's.id', '=', 'ta.subject_id')
             ->where('ta.teacher_id', $request->user()->id)
             ->select('ta.class_id', 'ta.subject_id', 'c.name as class_name', 's.name as subject_name')
             ->orderBy('c.name')->orderBy('s.name')->get();
-        return view('teacher.assignments', compact('assignments', 'options'));
+        return view('teacher.assignments', ['assignments' => $assignments, 'options' => $options, 'createMode' => false, 'filters' => $filters]);
+    }
+
+    public function createAssignment(Request $request)
+    {
+        $assignments = collect();
+        $options = DB::table('teaching_assignments as ta')
+            ->join('classes as c', 'c.id', '=', 'ta.class_id')
+            ->join('subjects as s', 's.id', '=', 'ta.subject_id')
+            ->where('ta.teacher_id', $request->user()->id)
+            ->select('ta.class_id', 'ta.subject_id', 'c.name as class_name', 's.name as subject_name')
+            ->orderBy('c.name')->orderBy('s.name')->get();
+        return view('teacher.assignments', compact('assignments', 'options') + ['createMode' => true, 'filters' => []]);
     }
 
     public function storeAssignment(Request $request)
@@ -217,11 +305,11 @@ class TeacherController extends Controller
         }
 
         if ($targets->isEmpty()) {
-            return redirect('/teacher/assignments')->with('flash', ['type' => 'danger', 'message' => 'Pilih minimal satu kelas/mapel tujuan.']);
+            return redirect('/teacher/assignments/create')->withInput()->with('flash', ['type' => 'danger', 'message' => 'Pilih minimal satu kelas/mapel tujuan.']);
         }
         foreach ($targets as $t) {
             if (! $this->assignedToTeacher($teacherId, $t['class_id'], $t['subject_id'])) {
-                return redirect('/teacher/assignments')->with('flash', ['type' => 'danger', 'message' => 'Ada kelas/mapel yang bukan tanggung jawab Anda.']);
+                return redirect('/teacher/assignments/create')->withInput()->with('flash', ['type' => 'danger', 'message' => 'Ada kelas/mapel yang bukan tanggung jawab Anda.']);
             }
         }
 
@@ -231,18 +319,18 @@ class TeacherController extends Controller
         $targetStudents = collect();
         if ($studentIdentifiers->isNotEmpty() || $recipientMode === 'students') {
             if ($studentIdentifiers->isEmpty()) {
-                return redirect('/teacher/assignments')->with('flash', ['type' => 'danger', 'message' => 'Isi nomor induk siswa untuk pengiriman perorangan.']);
+                return redirect('/teacher/assignments/create')->withInput()->with('flash', ['type' => 'danger', 'message' => 'Isi nomor induk siswa untuk pengiriman perorangan.']);
             }
             $targetStudents = DB::table('users')->whereIn('identifier', $studentIdentifiers->all())->where('role', 'student')->get(['id','identifier','class_id','full_name']);
             $missing = $studentIdentifiers->diff($targetStudents->pluck('identifier'));
             if ($missing->isNotEmpty()) {
-                return redirect('/teacher/assignments')->with('flash', ['type' => 'danger', 'message' => 'Siswa tidak ditemukan: '.$missing->implode(', ')]);
+                return redirect('/teacher/assignments/create')->withInput()->with('flash', ['type' => 'danger', 'message' => 'Siswa tidak ditemukan: '.$missing->implode(', ')]);
             }
             // Pastikan siswa berada di kelas target yang diampu guru
             $allowedClassIds = $targets->pluck('class_id')->unique()->values();
             $outside = $targetStudents->filter(fn($s) => !$allowedClassIds->contains((int)$s->class_id));
             if ($outside->isNotEmpty()) {
-                return redirect('/teacher/assignments')->with('flash', ['type' => 'danger', 'message' => 'Ada siswa yang tidak berada di kelas tujuan yang dipilih: '.$outside->pluck('identifier')->implode(', ')]);
+                return redirect('/teacher/assignments/create')->withInput()->with('flash', ['type' => 'danger', 'message' => 'Ada siswa yang tidak berada di kelas tujuan yang dipilih: '.$outside->pluck('identifier')->implode(', ')]);
             }
         }
 
@@ -278,7 +366,7 @@ class TeacherController extends Controller
                     $oi++;
                 }
                 if (count($options) < 2) {
-                    return redirect('/teacher/assignments')->with('flash', ['type'=>'danger','message'=>'Soal pilihan ganda harus memiliki minimal 2 opsi jawaban.']);
+                    return redirect('/teacher/assignments/create')->withInput()->with('flash', ['type'=>'danger','message'=>'Soal pilihan ganda harus memiliki minimal 2 opsi jawaban.']);
                 }
                 // kunci jawaban boleh kosong (warning di UI), tapi jika ada is_correct harus valid
             }
@@ -287,13 +375,13 @@ class TeacherController extends Controller
         }
 
         if (in_array($assignmentType, ['mcq','essay','mixed'], true) && empty($builtQuestions)) {
-            return redirect('/teacher/assignments')->with('flash', ['type'=>'danger','message'=>'Tambahkan minimal satu soal untuk tipe tugas ini.']);
+            return redirect('/teacher/assignments/create')->withInput()->with('flash',['type'=>'danger','message'=>'Tambahkan minimal satu soal untuk tipe tugas ini.']);
         }
         if ($assignmentType === 'mcq' && collect($builtQuestions)->contains(fn($q)=>$q['type']!=='mcq')) {
-            return redirect('/teacher/assignments')->with('flash', ['type'=>'danger','message'=>'Tipe Pilihan Ganda hanya boleh berisi soal pilihan ganda.']);
+            return redirect('/teacher/assignments/create')->withInput()->with('flash',['type'=>'danger','message'=>'Tipe Pilihan Ganda hanya boleh berisi soal pilihan ganda.']);
         }
         if ($assignmentType === 'essay' && collect($builtQuestions)->contains(fn($q)=>$q['type']!=='essay')) {
-            return redirect('/teacher/assignments')->with('flash', ['type'=>'danger','message'=>'Tipe Esai hanya boleh berisi soal esai.']);
+            return redirect('/teacher/assignments/create')->withInput()->with('flash',['type'=>'danger','message'=>'Tipe Esai hanya boleh berisi soal esai.']);
         }
 
         $due = str_replace('T', ' ', $data['due_at']).':00';
@@ -307,7 +395,7 @@ class TeacherController extends Controller
 
         $warnTargets = $targets->map(fn($t)=>['teacher_id'=>$teacherId,'class_id'=>$t['class_id'],'subject_id'=>$t['subject_id']])->all();
         $warn = $this->scheduleWarning($warnTargets, $kind, $data['due_at'], $request->boolean('confirm_schedule_warning'));
-        if ($warn) return redirect('/teacher/assignments')->withInput()->with('flash',['type'=>'warning','message'=>$warn]);
+        if ($warn) return redirect('/teacher/assignments/create')->withInput()->with('flash',['type'=>'warning','message'=>$warn]);
 
         $created = [];
         $excludedCount = 0;
@@ -446,8 +534,62 @@ class TeacherController extends Controller
             ->leftJoin('users as u','u.id','=','ar.student_id')
             ->where('ar.assignment_id',$assignment->id)
             ->select('ar.*','u.full_name as student_name','u.identifier as student_identifier')->get();
-        $submissionCount = DB::table('assignment_submissions')->where('assignment_id',$assignment->id)->count();
-        return view('teacher.assignment-show', compact('assignment','questions','qOptions','recipients','submissionCount'));
+        $targetCountQuery = DB::table('assignments as a')
+            ->join('users as u', 'u.class_id', '=', 'a.class_id')
+            ->where('a.id', $assignment->id);
+        $this->constrainAssignmentTargets($targetCountQuery, 'a', 'u');
+        $targetCount = (int) $targetCountQuery->distinct()->count('u.id');
+        $submittedCountQuery = DB::table('assignments as a')
+            ->join('users as u', 'u.class_id', '=', 'a.class_id')
+            ->join('assignment_submissions as sub', function ($join) {
+                $join->on('sub.assignment_id', '=', 'a.id')->on('sub.student_id', '=', 'u.id');
+            })
+            ->where('a.id', $assignment->id);
+        $this->constrainAssignmentTargets($submittedCountQuery, 'a', 'u');
+        $submissionCount = (int) $submittedCountQuery->distinct()->count('u.id');
+
+        $submissionFilter = $request->query('submission_status', 'all');
+        abort_unless(in_array($submissionFilter, ['all', 'submitted', 'missing', 'late', 'pending_review', 'graded', 'revision'], true), 422);
+        $studentRowsQuery = DB::table('assignments as a')
+            ->join('users as u', 'u.class_id', '=', 'a.class_id')
+            ->leftJoin('assignment_submissions as sub', function ($join) {
+                $join->on('sub.assignment_id', '=', 'a.id')->on('sub.student_id', '=', 'u.id');
+            })
+            ->where('a.id', $assignment->id);
+        $this->constrainAssignmentTargets($studentRowsQuery, 'a', 'u');
+        if ($submissionFilter === 'submitted') {
+            $studentRowsQuery->whereNotNull('sub.id');
+        } elseif ($submissionFilter === 'missing') {
+            $studentRowsQuery->whereNull('sub.id');
+        } elseif ($submissionFilter === 'late') {
+            $studentRowsQuery->whereNotNull('sub.id')->whereColumn('sub.submitted_at', '>', 'a.due_at');
+        } elseif ($submissionFilter === 'pending_review') {
+            $studentRowsQuery->where('sub.status', 'submitted');
+        } elseif ($submissionFilter === 'graded') {
+            $studentRowsQuery->whereIn('sub.status', ['accepted', 'revision', 'rejected']);
+        } elseif ($submissionFilter === 'revision') {
+            $studentRowsQuery->where('sub.status', 'revision');
+        }
+        $studentRows = $studentRowsQuery
+            ->select('u.id as student_id', 'u.full_name as student_name', 'u.identifier as student_identifier',
+                'sub.id as submission_id', 'sub.answer_text', 'sub.stored_file_name', 'sub.original_file_name',
+                'sub.submitted_at', 'sub.status as submission_status', 'sub.score', 'sub.graded_at', 'sub.review_reason')
+            ->selectSub(DB::table('assignment_submission_versions as versions')
+                ->selectRaw('COUNT(*)')->whereColumn('versions.assignment_id', 'a.id')
+                ->whereColumn('versions.student_id', 'u.id'), 'resubmission_count')
+            ->orderBy('u.full_name')->paginate(20)->withQueryString();
+        $answersBySubmission = collect();
+        $submissionIds = $studentRows->getCollection()->pluck('submission_id')->filter()->all();
+        if ($submissionIds && DB::getSchemaBuilder()->hasTable('assignment_submission_answers')) {
+            $answersBySubmission = DB::table('assignment_submission_answers as sa')
+                ->join('assignment_questions as q', 'q.id', '=', 'sa.question_id')
+                ->leftJoin('assignment_question_options as qo', 'qo.id', '=', 'sa.option_id')
+                ->whereIn('sa.submission_id', $submissionIds)
+                ->select('sa.submission_id', 'q.type', 'q.prompt', 'q.points', 'sa.answer_text',
+                    'sa.is_correct', 'sa.score', 'qo.option_key', 'qo.option_text')
+                ->orderBy('q.order_no')->get()->groupBy('submission_id');
+        }
+        return view('teacher.assignment-show', compact('assignment','questions','qOptions','recipients','submissionCount','targetCount','studentRows','submissionFilter','answersBySubmission'));
     }
 
     public function editAssignment(Request $request, $id)
@@ -977,7 +1119,10 @@ class TeacherController extends Controller
 
     public function submissions(Request $request)
     {
-        $submissions = DB::table('assignment_submissions as sub')
+        $filters = $request->validate([
+            'assignment_id' => ['nullable', 'integer', 'min:1'],
+        ]);
+        $submissionsQuery = DB::table('assignment_submissions as sub')
             ->join('assignments as a', 'a.id', '=', 'sub.assignment_id')
             ->join('users as u', 'u.id', '=', 'sub.student_id')
             ->join('classes as c', 'c.id', '=', 'a.class_id')
@@ -987,7 +1132,11 @@ class TeacherController extends Controller
             ->select('sub.*', 'a.title as assignment_title', 'a.max_score', 'a.allow_resubmit', 'u.full_name as student_name',
                 'u.identifier as student_number', 'c.name as class_name', 'l.code as level_code', 's.name as subject_name')
             ->selectRaw('EXISTS(SELECT 1 FROM notifications n WHERE n.user_id = sub.student_id AND n.type = \'assignment_reviewed\' AND CAST(JSON_UNQUOTE(JSON_EXTRACT(n.data, \'$.submission_id\')) AS UNSIGNED) = sub.id) as notif_sent')
-            ->orderByDesc('sub.submitted_at')->limit(200)->get();
+            ->orderByDesc('sub.submitted_at');
+        if (!empty($filters['assignment_id'])) {
+            $submissionsQuery->where('a.id', $filters['assignment_id']);
+        }
+        $submissions = $submissionsQuery->paginate(20)->withQueryString();
 
         $submissionIds = $submissions->pluck('id')->all();
         $similarityBySubmission = collect();
@@ -1028,21 +1177,22 @@ class TeacherController extends Controller
             ->leftJoin('levels as l', 'l.id', '=', 'c.level_id')
             ->join('subjects as s', 's.id', '=', 'a.subject_id')
             ->where('sub.id', (int) $id)->where('a.teacher_id', $request->user()->id)
-            ->select('sub.id', 'sub.student_id', 'sub.status as old_status', 'a.max_score', 'a.title as assignment_title', 'a.allow_resubmit',
+            ->select('sub.id', 'sub.student_id', 'sub.status as old_status', 'a.id as assignment_id', 'a.max_score', 'a.title as assignment_title', 'a.allow_resubmit',
                 'stu.full_name as student_name', 'c.name as class_name', 'l.code as level_code', 's.name as subject_name')
             ->first();
         if (! $row) {
             return redirect('/teacher/submissions')->with('flash', ['type' => 'danger', 'message' => 'Pengumpulan tidak ditemukan atau bukan dari tugas Anda.']);
         }
+        $reviewUrl = '/teacher/submissions?assignment_id='.(int) $row->assignment_id.'&highlight='.(int) $row->id;
         $status = $data['status'];
         $score = array_key_exists('score', $data) && $data['score'] !== null && $data['score'] !== '' ? (float) $data['score'] : null;
         $reason = trim((string) ($data['review_reason'] ?? ''));
         $feedback = trim((string) ($data['feedback'] ?? ''));
         if (in_array($status, ['revision', 'rejected'], true) && $reason === '') {
-            return redirect('/teacher/submissions?highlight=' . $row->id)->with('flash', ['type' => 'danger', 'message' => 'Alasan revisi/penolakan wajib diisi.']);
+            return redirect($reviewUrl)->with('flash', ['type' => 'danger', 'message' => 'Alasan revisi/penolakan wajib diisi.']);
         }
         if ($status === 'accepted' && $score !== null && $score > (float) $row->max_score) {
-            return redirect('/teacher/submissions?highlight=' . $row->id)->with('flash', ['type' => 'danger', 'message' => 'Nilai melebihi skor maksimal tugas (' . $row->max_score . ').']);
+            return redirect($reviewUrl)->with('flash', ['type' => 'danger', 'message' => 'Nilai melebihi skor maksimal tugas (' . $row->max_score . ').']);
         }
         if ($status !== 'accepted') {
             $score = null;
@@ -1131,7 +1281,7 @@ class TeacherController extends Controller
             Audit::log($request, 'teacher.submission_review_notification_failed', 'assignment_submission', $row->id, [
                 'student_id' => (int) $row->student_id, 'status' => $status,
             ]);
-            return redirect('/teacher/submissions?highlight=' . $row->id)->with('flash', ['type' => 'danger', 'message' => 'Status tersimpan, tetapi notifikasi ke siswa gagal diverifikasi. Silakan coba kirim ulang.']);
+            return redirect($reviewUrl)->with('flash', ['type' => 'danger', 'message' => 'Status tersimpan, tetapi notifikasi ke siswa gagal diverifikasi. Silakan coba kirim ulang.']);
         }
         Audit::log($request, 'teacher.submission_review_notification_sent', 'assignment_submission', $row->id, [
             'student_id' => (int) $row->student_id, 'notification_id' => $sentNotif->id, 'status' => $status,
@@ -1143,7 +1293,7 @@ class TeacherController extends Controller
             'revision' => 'Status Perlu Revisi tersimpan. Notifikasi siswa sudah terkirim.',
             'rejected' => 'Status Ditolak tersimpan. Notifikasi siswa sudah terkirim.',
         };
-        return redirect('/teacher/submissions?highlight=' . $row->id)->with('flash', ['type' => 'success', 'message' => $msg]);
+        return redirect($reviewUrl)->with('flash', ['type' => 'success', 'message' => $msg]);
     }
 
 
