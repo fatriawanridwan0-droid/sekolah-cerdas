@@ -2,8 +2,17 @@
 
 namespace App\Providers;
 
+use App\Models\LibraryAccessHistory;
+use App\Models\LibraryBook;
+use App\Models\LibraryBudgetProposal;
+use App\Models\LibraryBudgetTransaction;
+use App\Models\LibraryCopy;
+use App\Models\LibraryFine;
+use App\Models\LibraryLoan;
+use App\Models\LibrarySetting;
 use App\Models\User;
 use App\Policies\FilePolicy;
+use App\Policies\LibraryPolicy;
 use App\Services\Access\PermissionService;
 use App\Support\FileOwner;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -11,6 +20,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -49,6 +59,27 @@ class AppServiceProvider extends ServiceProvider
 
         // Resource otorisasi non-model: didaftarkan eksplisit.
         Gate::policy(FileOwner::class, FilePolicy::class);
+
+        // Kebijakan modul Perpustakaan (semua memakai LibraryPolicy).
+        foreach ([
+            LibraryBook::class,
+            LibraryCopy::class,
+            LibraryLoan::class,
+            LibraryFine::class,
+            LibrarySetting::class,
+            LibraryBudgetProposal::class,
+            LibraryBudgetTransaction::class,
+            LibraryAccessHistory::class,
+        ] as $libraryModel) {
+            Gate::policy($libraryModel, LibraryPolicy::class);
+        }
+
+        // Helper LibraryService tersedia di seluruh view modul perpustakaan.
+        View::composer('library.*', function ($view) {
+            if (! array_key_exists('library', $view->getData())) {
+                $view->with('library', app(\App\Support\LibraryService::class));
+            }
+        });
     }
 
     private function policyMethodExists(string $ability, array $arguments): bool

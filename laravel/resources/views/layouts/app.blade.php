@@ -222,6 +222,36 @@
         @endcan
       @endif
 
+      @canany(['library.dashboard.view', 'library.books.view'])
+      <div class="sidebar-group">
+        <div class="sidebar-label" style="margin-top:10px;">PERPUSTAKAAN</div>
+        @can('library.dashboard.view')
+          <a class="nav-link {{ request()->is('library') ? 'active' : '' }}" href="{{ route('library.dashboard') }}"><span>Dashboard Perpustakaan</span></a>
+        @endcan
+        @can('library.books.view')
+          <a class="nav-link {{ request()->is('library/books*') ? 'active' : '' }}" href="{{ route('library.books.index') }}"><span>Katalog Buku</span></a>
+        @endcan
+        @can('library.loans.view')
+          <a class="nav-link {{ request()->is('library/loans*') ? 'active' : '' }}" href="{{ route('library.loans.index') }}"><span>Peminjaman</span></a>
+        @endcan
+        @can('library.fines.view')
+          <a class="nav-link {{ request()->is('library/fines*') ? 'active' : '' }}" href="{{ route('library.fines.index') }}"><span>Denda</span></a>
+        @endcan
+        @can('library.budget.view')
+          <a class="nav-link {{ request()->is('library/budget*') ? 'active' : '' }}" href="{{ route('library.budget.index') }}"><span>Anggaran</span></a>
+        @endcan
+        @can('library.report.view')
+          <a class="nav-link {{ request()->is('library/reports*') ? 'active' : '' }}" href="{{ route('library.reports.index') }}"><span>Laporan Perpustakaan</span></a>
+        @endcan
+        @can('library.access.view')
+          <a class="nav-link {{ request()->is('library/access*') ? 'active' : '' }}" href="{{ route('library.access.index') }}"><span>Akses Anggota</span></a>
+        @endcan
+        @can('library.settings.view')
+          <a class="nav-link {{ request()->is('library/settings*') ? 'active' : '' }}" href="{{ route('library.settings.index') }}"><span>Pengaturan Perpustakaan</span></a>
+        @endcan
+      </div>
+      @endcanany
+
       <div class="sidebar-divider"></div>
       <a class="nav-link" href="/account/change-password"><span>Ubah Password</span></a>
       <a class="nav-link" href="/guide/pdf" target="_blank" rel="noopener"><span>Panduan Aplikasi (PDF)</span></a>
@@ -235,6 +265,15 @@
       @endif
       @if (session('status'))
         <div class="alert alert-success"><span>{{ session('status') }}</span></div>
+      @endif
+      @if (session('success'))
+        <div class="alert alert-success"><span>{{ session('success') }}</span><button type="button" class="alert-close" onclick="this.parentElement.remove()" aria-label="Tutup">&times;</button></div>
+      @endif
+      @if (session('error'))
+        <div class="alert alert-danger"><span>{{ session('error') }}</span><button type="button" class="alert-close" onclick="this.parentElement.remove()" aria-label="Tutup">&times;</button></div>
+      @endif
+      @if (session('info'))
+        <div class="alert alert-info"><span>{{ session('info') }}</span><button type="button" class="alert-close" onclick="this.parentElement.remove()" aria-label="Tutup">&times;</button></div>
       @endif
       @if ($errors->any())
         <div class="alert alert-danger"><span>{{ $errors->first() }}</span></div>
