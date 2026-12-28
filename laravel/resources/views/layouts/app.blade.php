@@ -6,7 +6,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/assets/styles.css?v=20261226f">
+  <link rel="stylesheet" href="/assets/styles.css?v=20261228b">
 </head>
 <body>
   <div class="ambient-bg" aria-hidden="true">
@@ -39,7 +39,8 @@
       </div>
       <div class="user-chip">
         <span class="avatar">{{ strtoupper(substr($u->full_name, 0, 1)) }}</span>
-        <span><b>{{ $u->full_name }}</b><small>{{ ['admin' => 'Admin', 'teacher' => 'Guru', 'student' => 'Siswa'][$u->role] ?? $u->role }}</small></span>
+        @php($displayRole = ($u->role === 'teacher' && ! \Illuminate\Support\Facades\Gate::forUser($u)->allows('teacher.access')) ? (\Illuminate\Support\Facades\DB::table('roles as r')->join('user_roles as ur', 'ur.role_id', '=', 'r.id')->where('ur.user_id', $u->id)->whereIn('r.code', ['pustakawan', 'kepala_perpustakaan'])->value('r.name') ?: 'Staf') : (['admin' => 'Admin', 'teacher' => 'Guru', 'student' => 'Siswa'][$u->role] ?? $u->role))
+        <span><b>{{ $u->full_name }}</b><small>{{ $displayRole }}</small></span>
       </div>
       <form method="post" action="/logout">@csrf<button class="btn btn-ghost btn-sm" type="submit">Keluar</button></form>
     </div>
@@ -155,7 +156,7 @@
           @endif
         @endcan
 
-      @elseif (auth()->user()->role === 'teacher')
+      @elseif (auth()->user()->role === 'teacher' && \Illuminate\Support\Facades\Gate::forUser(auth()->user())->allows('teacher.access'))
         @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'teacher.dashboard', true))
         <a class="nav-link {{ request()->is('teacher') ? 'active' : '' }}" href="/teacher"><span>Dashboard</span></a>
         @endif
@@ -167,6 +168,23 @@
         @endcan
         @can('organization.view')
           <a class="nav-link {{ request()->is('teacher/duty-schedules*') ? 'active' : '' }}" href="/teacher/duty-schedules"><span>Jadwal Piket</span></a>
+        @endcan
+        @can('teacher.academic-year')
+          @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'teacher.academic-year', true))
+          <a class="nav-link {{ request()->is('teacher/academic-year*') ? 'active' : '' }}" href="/teacher/academic-year"><span>Tahun Ajaran</span></a>
+          @endif
+        @endcan
+        
+        @can('teacher.class-promotion')
+          @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'teacher.class-promotion', true))
+          <a class="nav-link {{ request()->is('teacher/class-promotion*') ? 'active' : '' }}" href="/teacher/class-promotion"><span>Kenaikan Kelas</span></a>
+          @endif
+        @endcan
+        
+        @can('teacher.lesson-schedule')
+          @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'teacher.lesson-schedule', true))
+          <a class="nav-link {{ request()->is('teacher/lesson-schedule*') ? 'active' : '' }}" href="/teacher/lesson-schedule"><span>Jadwal Pelajaran</span></a>
+          @endif
         @endcan
         <a class="nav-link {{ request()->is('teacher/student-reports*') ? 'active' : '' }}" href="/teacher/student-reports"><span>Pelaporan Siswa</span></a>
 
@@ -200,7 +218,7 @@
           @endif
         @endcan
 
-      @else
+      @elseif (auth()->user()->role === 'student')
         @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'student.dashboard', true))
         <a class="nav-link {{ request()->is('student') ? 'active' : '' }}" href="/student"><span>Dashboard</span></a>
         @endif
@@ -211,7 +229,7 @@
           @endif
         @endcan
 
-        @php($isKetuaKelas = \Illuminate\Support\Facades\DB::table('class_student_roles')->where('student_user_id', auth()->id())->where('role_type','ketua_kelas')->where('status','active')->exists())
+        @php($isKetuaKelas = \Illuminate\Support\Facades\DB::table('class_student_roles')->where('student_user_id', auth()->id())->where('class_id', auth()->user()->class_id)->where('role_type','ketua_kelas')->where('status','active')->exists())
         @if($isKetuaKelas)
           <a class="nav-link {{ request()->is('student/class-attendance*') ? 'active' : '' }}" href="/student/class-attendance"><span>Absensi Kelas (Ketua Kelas)</span></a>
         @endif
@@ -239,6 +257,36 @@
         @endcan
       @endif
 
+      @canany(['library.dashboard.view', 'library.books.view'])
+      <div class="sidebar-group">
+        <div class="sidebar-label" style="margin-top:10px;">PERPUSTAKAAN</div>
+        @can('library.dashboard.view')
+          <a class="nav-link {{ request()->is('library') ? 'active' : '' }}" href="{{ route('library.dashboard') }}"><span>Dashboard Perpustakaan</span></a>
+        @endcan
+        @can('library.books.view')
+          <a class="nav-link {{ request()->is('library/books*') ? 'active' : '' }}" href="{{ route('library.books.index') }}"><span>Katalog Buku</span></a>
+        @endcan
+        @can('library.loans.view')
+          <a class="nav-link {{ request()->is('library/loans*') ? 'active' : '' }}" href="{{ route('library.loans.index') }}"><span>Peminjaman</span></a>
+        @endcan
+        @can('library.fines.view')
+          <a class="nav-link {{ request()->is('library/fines*') ? 'active' : '' }}" href="{{ route('library.fines.index') }}"><span>Denda</span></a>
+        @endcan
+        @can('library.budget.view')
+          <a class="nav-link {{ request()->is('library/budget*') ? 'active' : '' }}" href="{{ route('library.budget.index') }}"><span>Anggaran</span></a>
+        @endcan
+        @can('library.report.view')
+          <a class="nav-link {{ request()->is('library/reports*') ? 'active' : '' }}" href="{{ route('library.reports.index') }}"><span>Laporan Perpustakaan</span></a>
+        @endcan
+        @can('library.access.view')
+          <a class="nav-link {{ request()->is('library/access*') ? 'active' : '' }}" href="{{ route('library.access.index') }}"><span>Akses Anggota</span></a>
+        @endcan
+        @can('library.settings.view')
+          <a class="nav-link {{ request()->is('library/settings*') ? 'active' : '' }}" href="{{ route('library.settings.index') }}"><span>Pengaturan Perpustakaan</span></a>
+        @endcan
+      </div>
+      @endcanany
+
       <div class="sidebar-divider"></div>
       <a class="nav-link" href="/account/change-password"><span>Ubah Password</span></a>
       <a class="nav-link" href="/guide/pdf" target="_blank" rel="noopener"><span>Panduan Aplikasi (PDF)</span></a>
@@ -252,6 +300,15 @@
       @endif
       @if (session('status'))
         <div class="alert alert-success"><span>{{ session('status') }}</span></div>
+      @endif
+      @if (session('success'))
+        <div class="alert alert-success"><span>{{ session('success') }}</span><button type="button" class="alert-close" onclick="this.parentElement.remove()" aria-label="Tutup">&times;</button></div>
+      @endif
+      @if (session('error'))
+        <div class="alert alert-danger"><span>{{ session('error') }}</span><button type="button" class="alert-close" onclick="this.parentElement.remove()" aria-label="Tutup">&times;</button></div>
+      @endif
+      @if (session('info'))
+        <div class="alert alert-info"><span>{{ session('info') }}</span><button type="button" class="alert-close" onclick="this.parentElement.remove()" aria-label="Tutup">&times;</button></div>
       @endif
       @if ($errors->any())
         <div class="alert alert-danger"><span>{{ $errors->first() }}</span></div>

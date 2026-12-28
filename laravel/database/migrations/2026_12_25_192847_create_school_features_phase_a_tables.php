@@ -85,44 +85,52 @@ return new class extends Migration
             });
         }
 
-        Schema::table('attendance_sessions', function (Blueprint $table) {
-            if (!Schema::hasColumn('attendance_sessions', 'submitted_by')) {
-                $table->unsignedBigInteger('submitted_by')->nullable()->after('teacher_id');
-            }
-            if (!Schema::hasColumn('attendance_sessions', 'source_role')) {
-                $table->string('source_role', 30)->default('teacher')->after('submitted_by');
-            }
-            if (!Schema::hasColumn('attendance_sessions', 'confirmation_status')) {
-                $table->string('confirmation_status', 20)->default('confirmed')->after('source_role'); // pending/confirmed/rejected
-            }
-            if (!Schema::hasColumn('attendance_sessions', 'confirmed_by')) {
-                $table->unsignedBigInteger('confirmed_by')->nullable()->after('confirmation_status');
-            }
-            if (!Schema::hasColumn('attendance_sessions', 'confirmed_at')) {
-                $table->timestamp('confirmed_at')->nullable()->after('confirmed_by');
-            }
-        });
+        if (Schema::hasTable('attendance_sessions')) {
+            Schema::table('attendance_sessions', function (Blueprint $table) {
+                if (!Schema::hasColumn('attendance_sessions', 'submitted_by')) {
+                    $table->unsignedBigInteger('submitted_by')->nullable()->after('teacher_id');
+                }
+                if (!Schema::hasColumn('attendance_sessions', 'source_role')) {
+                    $table->string('source_role', 30)->default('teacher')->after('submitted_by');
+                }
+                if (!Schema::hasColumn('attendance_sessions', 'confirmation_status')) {
+                    $table->string('confirmation_status', 20)->default('confirmed')->after('source_role'); // pending/confirmed/rejected
+                }
+                if (!Schema::hasColumn('attendance_sessions', 'confirmed_by')) {
+                    $table->unsignedBigInteger('confirmed_by')->nullable()->after('confirmation_status');
+                }
+                if (!Schema::hasColumn('attendance_sessions', 'confirmed_at')) {
+                    $table->timestamp('confirmed_at')->nullable()->after('confirmed_by');
+                }
+            });
+        }
 
-        Schema::table('attendance_records', function (Blueprint $table) {
-            if (!Schema::hasColumn('attendance_records', 'approval_status')) {
-                $table->string('approval_status', 20)->default('confirmed')->after('marked_by'); // pending/confirmed/rejected
-            }
-        });
+        if (Schema::hasTable('attendance_records')) {
+            Schema::table('attendance_records', function (Blueprint $table) {
+                if (!Schema::hasColumn('attendance_records', 'approval_status')) {
+                    $table->string('approval_status', 20)->default('confirmed')->after('marked_by'); // pending/confirmed/rejected
+                }
+            });
+        }
     }
 
     public function down(): void
     {
-        Schema::table('attendance_records', function (Blueprint $table) {
-            if (Schema::hasColumn('attendance_records', 'approval_status')) {
-                $table->dropColumn('approval_status');
-            }
-        });
-        Schema::table('attendance_sessions', function (Blueprint $table) {
-            $cols = ['submitted_by','source_role','confirmation_status','confirmed_by','confirmed_at'];
-            foreach ($cols as $c) {
-                if (Schema::hasColumn('attendance_sessions', $c)) $table->dropColumn($c);
-            }
-        });
+        if (Schema::hasTable('attendance_records')) {
+            Schema::table('attendance_records', function (Blueprint $table) {
+                if (Schema::hasColumn('attendance_records', 'approval_status')) {
+                    $table->dropColumn('approval_status');
+                }
+            });
+        }
+        if (Schema::hasTable('attendance_sessions')) {
+            Schema::table('attendance_sessions', function (Blueprint $table) {
+                $cols = ['submitted_by','source_role','confirmation_status','confirmed_by','confirmed_at'];
+                foreach ($cols as $c) {
+                    if (Schema::hasColumn('attendance_sessions', $c)) $table->dropColumn($c);
+                }
+            });
+        }
         Schema::dropIfExists('cash_fee_charges');
         Schema::dropIfExists('cash_fee_plans');
         Schema::dropIfExists('assignment_exclusions');

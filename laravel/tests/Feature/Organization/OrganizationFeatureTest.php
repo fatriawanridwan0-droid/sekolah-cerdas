@@ -593,4 +593,161 @@ class OrganizationFeatureTest extends TestCase
             'original_membership_id' => $originalMembershipId,
         ]);
     }
+
+    public function test_teacher_can_select_multiple_homeroom_classes_on_the_organization_page()
+    {
+        $secondClass = ClassModel::factory()->create(['name' => 'IX IPA']);
+        DB::table('classes')->whereIn('id', [$this->classRoom->id, $secondClass->id])
+            ->update(['homeroom_teacher_id' => $this->teacher->id]);
+
+        $this->actingAs($this->teacher)
+            ->get('/teacher/organization?class_ids[]=' . $this->classRoom->id . '&class_ids[]=' . $secondClass->id)
+            ->assertOk()
+            ->assertViewHas('classPanels', function ($panels) use ($secondClass) {
+                return count($panels) === 2
+                    && collect($panels)->pluck('class.id')->contains((int) $secondClass->id);
+            })
+            ->assertViewHas('selectedClassIds', function ($ids) use ($secondClass) {
+                return in_array((int) $secondClass->id, $ids, true);
+            });
+    }
+
+    public function test_teacher_cannot_select_an_unassigned_class_on_organization_page()
+    {
+        $otherClass = ClassModel::factory()->create(['name' => 'XI IPA']);
+        DB::table('classes')->where('id', $otherClass->id)
+            ->update(['homeroom_teacher_id' => $this->admin->id]);
+
+        $this->actingAs($this->teacher)
+            ->get('/teacher/organization?class_ids[]=' . $otherClass->id)
+            ->assertForbidden();
+    }
+
+    public function test_position_toggle_only_changes_the_selected_class()
+    {
+        $secondClass = ClassModel::factory()->create(['name' => 'IX IPA']);
+        DB::table('classes')->whereIn('id', [$this->classRoom->id, $secondClass->id])
+            ->update(['homeroom_teacher_id' => $this->teacher->id]);
+        DB::table('users')->where('id', $this->siswa->id)
+            ->update(['class_id' => $this->classRoom->id]);
+        $positionId = (int) DB::table('org_positions')->where('code', 'ketua_kelas')->value('id');
+        OrgService::assignPosition(
+            $this->classRoom->id,
+            $positionId,
+            (int) $this->siswa->id,
+            (int) $this->teacher->id
+        );
+
+        $this->actingAs($this->teacher)
+            ->post("/teacher/organization/classes/{$this->classRoom->id}/positions/{$positionId}", [
+                'name' => 'Ketua Kelas',
+                'is_active' => 0,
+            ])
+            ->assertRedirect();
+
+        $this->assertFalse(OrgService::positionActiveForClass($this->classRoom->id, $positionId));
+        $this->assertTrue(OrgService::positionActiveForClass($secondClass->id, $positionId));
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $this->siswa->id,
+            'title' => 'Jabatan kelas dinonaktifkan',
+        ]);
+    }
+
+    public function test_temporary_suspension_restores_class_role_without_disabling_student_account()
+    {
+        DB::table('users')->where('id', $this->siswa->id)
+            ->update(['class_id' => $this->classRoom->id]);
+        DB::table('classes')->where('id', $this->classRoom->id)
+            ->update(['homeroom_teacher_id' => $this->teacher->id]);
+        $positionId = (int) DB::table('org_positions')->where('code', 'sekretaris')->value('id');
+        $membershipId = OrgService::assignPosition(
+            $this->classRoom->id,
+            $positionId,
+            (int) $this->siswa->id,
+            (int) $this->teacher->id
+        );
+
+        $this->actingAs($this->teacher)
+            ->post("/teacher/organization/classes/{$this->classRoom->id}/positions/{$positionId}/substitute", [
+                'original_membership_id' => $membershipId,
+                'substitute_student_id' => '',
+                'duration_type' => 'day',
+                'duration_value' => 1,
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('flash.type', 'success');
+
+        $this->assertSame('suspended', DB::table('org_memberships')->where('id', $membershipId)->value('status'));
+        $this->assertSame('suspended', DB::table('class_student_roles')
+            ->where('class_id', $this->classRoom->id)
+            ->where('student_user_id', $this->siswa->id)
+            ->where('role_type', 'sekretaris')
+            ->value('status'));
+        $this->assertSame(1, (int) DB::table('users')->where('id', $this->siswa->id)->value('is_active'));
+        \App\Support\Notify::send(
+            (int) $this->siswa->id,
+            'Notifikasi selama penonaktifan',
+            'Aksi yang perlu ditinjau.',
+            '/student/organization',
+            'role_assignment',
+            ['class_id' => $this->classRoom->id]
+        );
+
+        $this->travel(2)->days();
+        $this->assertSame(1, OrgService::expireDueSuspensions());
+        $this->assertSame('active', DB::table('org_memberships')->where('id', $membershipId)->value('status'));
+        $this->assertSame('active', DB::table('class_student_roles')
+            ->where('class_id', $this->classRoom->id)
+            ->where('student_user_id', $this->siswa->id)
+            ->where('role_type', 'sekretaris')
+            ->value('status'));
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $this->siswa->id,
+            'title' => 'Jabatan aktif kembali',
+        ]);
+        $this->assertStringContainsString(
+            'Notifikasi selama penonaktifan',
+            (string) DB::table('notifications')
+                ->where('user_id', $this->siswa->id)
+                ->where('title', 'Jabatan aktif kembali')
+                ->value('body')
+        );
+    }
+
+    public function test_teacher_can_replace_class_position_holder_and_preserve_membership_history()
+    {
+        DB::table('users')->where('id', $this->siswa->id)
+            ->update(['class_id' => $this->classRoom->id]);
+        DB::table('classes')->where('id', $this->classRoom->id)
+            ->update(['homeroom_teacher_id' => $this->teacher->id]);
+        $replacement = User::factory()->role('student')->create(['class_id' => $this->classRoom->id]);
+        $positionId = (int) DB::table('org_positions')->where('code', 'sekretaris')->value('id');
+        $oldMembershipId = OrgService::assignPosition(
+            $this->classRoom->id,
+            $positionId,
+            (int) $this->siswa->id,
+            (int) $this->teacher->id
+        );
+
+        $this->actingAs($this->teacher)
+            ->post("/teacher/organization/classes/{$this->classRoom->id}/positions/{$positionId}/replace", [
+                'old_membership_id' => $oldMembershipId,
+                'student_user_id' => $replacement->id,
+                'reason' => 'Pergantian pemegang',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('flash.type', 'success');
+
+        $this->assertSame('ended', DB::table('org_memberships')->where('id', $oldMembershipId)->value('status'));
+        $this->assertSame(
+            (int) $replacement->id,
+            (int) OrgService::currentMemberships($this->classRoom->id)->where('m.position_id', $positionId)->value('m.student_id')
+        );
+        $this->assertDatabaseHas('class_student_roles', [
+            'class_id' => $this->classRoom->id,
+            'student_user_id' => $this->siswa->id,
+            'role_type' => 'sekretaris',
+            'status' => 'ended',
+        ]);
+    }
 }

@@ -120,9 +120,12 @@ Route::middleware(['auth', 'role:admin', 'permission:admin.access'])->prefix('ad
     // Modul Pengaturan Sekolah: khusus Super Admin (system.schools.manage)
     Route::middleware('permission:system.schools.manage')->group(function () {
         Route::get('/sekolah', [SekolahController::class, 'index'])->name('admin.sekolah');
-        Route::post('/sekolah', [SekolahController::class, 'store']);
-        Route::put('/sekolah/{id}', [SekolahController::class, 'update']);
-        Route::delete('/sekolah/{id}', [SekolahController::class, 'destroy']);
+        Route::get('/sekolah/create', [SekolahController::class, 'create'])->name('admin.sekolah.create');
+        Route::post('/sekolah', [SekolahController::class, 'store'])->name('admin.sekolah.store');
+        Route::get('/sekolah/{id}/edit', [SekolahController::class, 'edit'])->name('admin.sekolah.edit');
+        Route::put('/sekolah/{id}', [SekolahController::class, 'update'])->name('admin.sekolah.update');
+        Route::delete('/sekolah/{id}', [SekolahController::class, 'destroy'])->name('admin.sekolah.destroy');
+        Route::get('/sekolah/media/{filename}', [SekolahController::class, 'media'])->name('admin.sekolah.media');
     });
 
     // Pengaturan Antrean & OCR: khusus Super Admin (dicek di controller, menu hanya tampil untuk Super Admin)
@@ -175,12 +178,15 @@ Route::middleware(['auth', 'role:admin', 'permission:admin.access'])->prefix('ad
     // Modul Organisasi & Tata Kelas (posisi per kelas, keanggotaan, periode)
     Route::get('/organization', [OrganizationController::class, 'index'])->middleware('permission:organization.view');
     Route::get('/organization/classes/{classId}', [OrganizationController::class, 'classDetail'])->middleware('permission:organization.view');
+    Route::get('/organization/classes/{classId}/students/{studentId}/detail', [OrganizationController::class, 'studentDetail'])->middleware('permission:organization.view');
     Route::get('/organization/periods', [OrganizationController::class, 'periodsIndex'])->middleware('permission:organization.view');
     Route::post('/organization/classes/{classId}/positions/{positionId}/toggle', [OrganizationController::class, 'togglePosition'])->middleware('permission:organization.view');
     Route::post('/organization/classes/{classId}/positions/{positionId}', [OrganizationController::class, 'updatePosition'])->middleware('permission:organization.view');
     Route::post('/organization/classes/{classId}/positions/{positionId}/assign', [OrganizationController::class, 'assignPosition'])->middleware('permission:organization.view');
     Route::post('/organization/classes/{classId}/positions/{positionId}/revoke', [OrganizationController::class, 'revokePosition'])->middleware('permission:organization.view');
+    Route::post('/organization/classes/{classId}/positions/{positionId}/replace', [OrganizationController::class, 'replacePosition'])->middleware('permission:organization.view');
     Route::post('/organization/classes/{classId}/positions/{positionId}/substitute', [OrganizationController::class, 'substitutePosition'])->middleware('permission:organization.view');
+    Route::post('/organization/classes/{classId}/suspensions/{suspensionId}/reactivate', [OrganizationController::class, 'reactivateSuspension'])->middleware('permission:organization.view');
     Route::post('/organization/classes/{classId}/collaborators', [OrganizationController::class, 'inviteCollaborator'])->middleware('permission:organization.view');
     Route::post('/organization/invitations/{invitationId}', [OrganizationController::class, 'respondToCollaboratorInvitation'])->middleware('permission:organization.view');
     Route::post('/organization/periods', [OrganizationController::class, 'periodStore'])->middleware('permission:organization.view');

@@ -14,6 +14,13 @@ Route::middleware(['auth', 'role:teacher', 'permission:teacher.access'])->prefix
     Route::get('/attendance-approvals/{sessionId}', [TeacherController::class, 'attendanceApprovalDetail'])->middleware('permission:attendance.view');
     Route::post('/attendance-approvals/{sessionId}/approve', [TeacherController::class, 'approveAttendance'])->middleware('permission:attendance.update');
     Route::post('/attendance-approvals/{sessionId}/reject', [TeacherController::class, 'rejectAttendance'])->middleware('permission:attendance.update');
+    Route::get('/attendance-approvals/{sessionId}/print', [TeacherController::class, 'attendanceApprovalPrint'])->middleware('permission:attendance.view');
+    Route::get('/attendance-approvals/{sessionId}/export', [TeacherController::class, 'attendanceApprovalExport'])->middleware('permission:attendance.view');
+    Route::get('/attendance-approvals/{sessionId}/pdf', [TeacherController::class, 'attendanceApprovalPdf'])->middleware('permission:attendance.view');
+
+    // Tanda tangan (TTD) guru: canvas / upload gambar, disimpan per pengguna
+    Route::get('/signature', [TeacherController::class, 'signatureImage'])->middleware('permission:attendance.view');
+    Route::post('/signature', [TeacherController::class, 'saveSignature'])->middleware('permission:attendance.update');
     Route::post('/attendance-approvals/{sessionId}/records/{recordId}/approve', [TeacherController::class, 'approveAttendanceRecord'])->middleware('permission:attendance.update');
     Route::post('/attendance-approvals/{sessionId}/records/{recordId}/reject', [TeacherController::class, 'rejectAttendanceRecord'])->middleware('permission:attendance.update');
 
@@ -48,12 +55,15 @@ Route::middleware(['auth', 'role:teacher', 'permission:teacher.access'])->prefix
     // Modul Organisasi & Tata Kelas (posisi per kelas, keanggotaan, periode)
     Route::get('/organization', [OrganizationController::class, 'index'])->middleware('permission:organization.view');
     Route::get('/organization/classes/{classId}', [OrganizationController::class, 'classDetail'])->middleware('permission:organization.view');
+    Route::get('/organization/classes/{classId}/students/{studentId}/detail', [OrganizationController::class, 'studentDetail'])->middleware('permission:organization.view');
     Route::get('/organization/periods', [OrganizationController::class, 'periodsIndex'])->middleware('permission:organization.view');
     Route::post('/organization/classes/{classId}/positions/{positionId}/toggle', [OrganizationController::class, 'togglePosition'])->middleware('permission:organization.view');
     Route::post('/organization/classes/{classId}/positions/{positionId}', [OrganizationController::class, 'updatePosition'])->middleware('permission:organization.view');
     Route::post('/organization/classes/{classId}/positions/{positionId}/assign', [OrganizationController::class, 'assignPosition'])->middleware('permission:organization.view');
     Route::post('/organization/classes/{classId}/positions/{positionId}/revoke', [OrganizationController::class, 'revokePosition'])->middleware('permission:organization.view');
+    Route::post('/organization/classes/{classId}/positions/{positionId}/replace', [OrganizationController::class, 'replacePosition'])->middleware('permission:organization.view');
     Route::post('/organization/classes/{classId}/positions/{positionId}/substitute', [OrganizationController::class, 'substitutePosition'])->middleware('permission:organization.view');
+    Route::post('/organization/classes/{classId}/suspensions/{suspensionId}/reactivate', [OrganizationController::class, 'reactivateSuspension'])->middleware('permission:organization.view');
     Route::post('/organization/classes/{classId}/collaborators', [OrganizationController::class, 'inviteCollaborator'])->middleware('permission:organization.view');
     Route::post('/organization/invitations/{invitationId}', [OrganizationController::class, 'respondToCollaboratorInvitation'])->middleware('permission:organization.view');
     Route::post('/organization/periods', [OrganizationController::class, 'periodStore'])->middleware('permission:organization.view');
@@ -71,6 +81,11 @@ Route::middleware(['auth', 'role:teacher', 'permission:teacher.access'])->prefix
     Route::post('/duty-schedules', [DutyScheduleController::class, 'storeTeacher'])->middleware('permission:organization.view');
     Route::post('/duty-schedules/{id}/approve', [DutyScheduleController::class, 'approve'])->middleware('permission:organization.view');
     Route::post('/duty-schedules/{id}/reject', [DutyScheduleController::class, 'reject'])->middleware('permission:organization.view');
+
+    // Fitur baru untuk Guru
+    Route::get('/academic-year', [OrganizationController::class, 'academicYearIndex'])->middleware('permission:organization.view');
+    Route::get('/class-promotion', [OrganizationController::class, 'classPromotionIndex'])->middleware('permission:organization.view');
+    Route::get('/lesson-schedule', [OrganizationController::class, 'lessonScheduleIndex'])->middleware('permission:organization.view');
 
     Route::prefix('student-reports')->group(function () {
         Route::get('/', [StudentReportController::class, 'index']);

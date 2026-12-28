@@ -37,6 +37,9 @@ Route::middleware(['auth', 'role:student', 'permission:student.access'])->prefix
 
     Route::get('/duty-schedule', [DutyScheduleController::class, 'studentIndex']);
     Route::post('/duty-schedule', [DutyScheduleController::class, 'storeStudent']);
+    Route::get('/duty-schedule/print', [DutyScheduleController::class, 'studentDutyPrint']);
+    Route::get('/duty-schedule/export', [DutyScheduleController::class, 'studentDutyExport']);
+    Route::get('/duty-schedule/pdf', [DutyScheduleController::class, 'studentDutyPdf']);
 
     Route::prefix('reports')->group(function () {
         Route::get('/', [StudentReportController::class, 'index']);

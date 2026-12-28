@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Notifications\Notifiable;
 
 class User extends Authenticatable
@@ -45,5 +46,10 @@ class User extends Authenticatable
     {
         return $this->belongsToMany(AccountType::class, 'user_account_types')
             ->withPivot('is_primary');
+    }
+
+    public function libraryLoans(): HasMany
+    {
+        return $this->hasMany(LibraryLoan::class, 'student_user_id');
     }
 }

@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Policies\AssignmentPolicy;
 use App\Policies\AttendancePolicy;
 use App\Support\Audit;
+use App\Support\DocSign;
 use App\Support\Notify;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -935,8 +937,11 @@ class TeacherController extends Controller
             ->where('s.confirmation_status', 'pending')
             ->select('s.*', 'c.name as class_name', 'l.code as level_code', 'sub.name as subject_name', 'submitter.full_name as submitter_name')
             ->orderByDesc('s.attendance_date')->orderByDesc('s.id')->limit(100)->get();
-        return view('teacher.attendance-approvals', compact('sessions'));
+        return view('teacher.attendance-approvals', compact('sessions') + [
+            'sigCity' => DocSign::schoolCity(),
+        ]);
     }
+
 
     public function approveAttendance(Request $request, $sessionId)
     {
@@ -976,6 +981,166 @@ class TeacherController extends Controller
         return back()->with('flash', ['type'=>'warning','message'=>'Absensi ditolak/dikembalikan untuk perbaikan.']);
     }
 
+    // ==================== TANDA TANGAN (TTD) GURU ====================
+
+    /** Simpan TTD per pengguna (canvas base64 atau unggah gambar). */
+    public function saveSignature(Request $request)
+    {
+        $user = $request->user();
+        $dir = storage_path('app/signatures');
+        if (! is_dir($dir)) {
+            mkdir($dir, 0755, true);
+        }
+
+        $binary = null;
+        $file = $request->file('signature_file');
+        if ($file && $file->isValid()) {
+            if ($file->getSize() > 3 * 1024 * 1024) {
+                return back()->with('flash', ['type' => 'danger', 'message' => 'Ukuran gambar TTD maksimal 3 MB.']);
+            }
+            $binary = file_get_contents($file->getRealPath());
+        } else {
+            $dataUrl = (string) $request->input('signature_data', '');
+            if ($dataUrl !== '' && preg_match('#^data:image/(png|jpe?g|webp);base64,#i', $dataUrl)) {
+                $binary = base64_decode(substr($dataUrl, strpos($dataUrl, ',') + 1), true);
+                if ($binary === false) {
+                    $binary = null;
+                }
+            }
+        }
+
+        if ($binary === null || strlen($binary) === 0) {
+            return back()->with('flash', ['type' => 'warning', 'message' => 'Tanda tangan belum diisi. Gambar dahulu pada kanvas atau unggah gambar TTD.']);
+        }
+        if (strlen($binary) > 6 * 1024 * 1024) {
+            return back()->with('flash', ['type' => 'danger', 'message' => 'Ukuran TTD terlalu besar (maksimal 6 MB).']);
+        }
+
+        $info = @getimagesizefromstring($binary);
+        if ($info === false) {
+            return back()->with('flash', ['type' => 'danger', 'message' => 'Berkas bukan gambar yang valid (PNG/JPG/WEBP).']);
+        }
+        $extMap = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_WEBP => 'webp'];
+        $ext = $extMap[$info[2]] ?? null;
+        if (! $ext) {
+            return back()->with('flash', ['type' => 'danger', 'message' => 'Format gambar harus PNG, JPG, atau WEBP.']);
+        }
+
+        // Ganti berkas lama agar tidak menumpuk
+        foreach (glob($dir . '/user_' . (int) $user->id . '.*') ?: [] as $old) {
+            @unlink($old);
+        }
+        file_put_contents($dir . '/user_' . (int) $user->id . '.' . $ext, $binary);
+
+        Audit::log($request, 'teacher.signature_saved', 'user', $user->id, []);
+        return back()->with('flash', ['type' => 'success', 'message' => 'Tanda tangan tersimpan dan akan dipakai pada cetak/ekspor absensi.']);
+    }
+
+    /** Menyajikan berkas TTD pengguna yang sedang login. */
+    public function signatureImage(Request $request)
+    {
+        $path = DocSign::signatureFile((int) $request->user()->id);
+        if (! $path) {
+            abort(404, 'Tanda tangan belum diatur.');
+        }
+        return response()->file($path, [
+            'Content-Type' => mime_content_type($path) ?: 'image/png',
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
+    // ==================== CETAK / EKSPOR ABSENSI ====================
+
+    /** Siapkan data bersama untuk cetak, PDF, dan ekspor Excel. */
+    private function approvalPrintData(Request $request, int $sessionId): array
+    {
+        $session = DB::table('attendance_sessions as s')
+            ->join('classes as c', 'c.id', '=', 's.class_id')
+            ->join('levels as l', 'l.id', '=', 'c.level_id')
+            ->join('subjects as sub', 'sub.id', '=', 's.subject_id')
+            ->leftJoin('users as submitter', 'submitter.id', '=', 's.submitted_by')
+            ->where('s.id', $sessionId)
+            ->where('s.teacher_id', $request->user()->id)
+            ->select('s.*', 'c.name as class_name', 'l.code as level_code', 'sub.name as subject_name', 'submitter.full_name as submitter_name')
+            ->first();
+        if (! $session) {
+            abort(404);
+        }
+
+        $records = DB::table('attendance_records as ar')
+            ->join('users as u', 'u.id', '=', 'ar.student_id')
+            ->where('ar.session_id', $session->id)
+            ->select('ar.*', 'u.full_name', 'u.identifier')
+            ->orderBy('u.full_name')
+            ->get();
+
+        // Penandatangan: guru yang menyetujui; bila belum, pakai guru yang login
+        $approver = $session->confirmed_by
+            ? DB::table('users')->where('id', $session->confirmed_by)->first()
+            : $request->user();
+
+        // Kota dari alamat sekolah (Pengaturan Sekolah -> Lokasi)
+        $school = DB::table('sekolah')->where('is_active', 1)->orderBy('id')->first()
+            ?: DB::table('sekolah')->orderBy('id')->first();
+
+        return [
+            'session' => $session,
+            'records' => $records,
+            'approver' => $approver,
+            'city' => trim((string) ($school->lokasi ?? '')) ?: '-',
+            'dateLabel' => DocSign::indonesianDate(now()),
+            'signature' => DocSign::signatureDataUri($approver ? (int) $approver->id : null),
+            'nipLabel' => DocSign::nipOf($approver),
+        ];
+    }
+
+
+
+    /** Halaman cetak absensi (bisa disimpan sebagai PDF lewat dialog cetak browser). */
+    public function attendanceApprovalPrint(Request $request, $sessionId)
+    {
+        $data = $this->approvalPrintData($request, (int) $sessionId);
+        $data['standalone'] = true;
+        $data['forPdf'] = false;
+        return view('teacher.attendance-approval-print', $data);
+    }
+
+    /** Unduh PDF absensi lengkap dengan blok TTD. */
+    public function attendanceApprovalPdf(Request $request, $sessionId)
+    {
+        $data = $this->approvalPrintData($request, (int) $sessionId);
+        $data['standalone'] = false;
+        $data['forPdf'] = true;
+        $pdf = Pdf::loadView('teacher.attendance-approval-print', $data)->setPaper('a4', 'portrait');
+        $name = 'Absensi_' . preg_replace('/[^A-Za-z0-9_-]+/', '-', (string) $data['session']->class_name) . '_' . $data['session']->attendance_date . '.pdf';
+        return $pdf->download($name);
+    }
+
+    /** Ekspor Excel (.xls) absensi lengkap dengan blok TTD. */
+    public function attendanceApprovalExport(Request $request, $sessionId)
+    {
+        $data = $this->approvalPrintData($request, (int) $sessionId);
+        $data['standalone'] = false;
+        $data['forPdf'] = false;
+
+        // Excel membaca gambar dari path berkas lokal (file:///), bukan data URI.
+        $data['signatureExcel'] = null;
+        $approverId = $data['approver'] ? (int) $data['approver']->id : null;
+        $sigFile = $approverId ? DocSign::signatureFile($approverId) : null;
+        if ($sigFile) {
+            $data['signatureExcel'] = 'file:///' . str_replace('\\', '/', $sigFile);
+        }
+
+        $html = view('teacher.attendance-approval-export', $data)->render();
+        $name = 'Absensi_' . preg_replace('/[^A-Za-z0-9_-]+/', '-', (string) $data['session']->class_name) . '_' . $data['session']->attendance_date . '.xls';
+        return response($html, 200, [
+            'Content-Type' => 'application/vnd.ms-excel; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="' . $name . '"',
+            'Pragma' => 'public',
+            'Cache-Control' => 'no-store',
+        ]);
+    }
+
     public function attendanceApprovalDetail(Request $request, $sessionId)
     {
         $session = DB::table('attendance_sessions as s')
@@ -992,7 +1157,10 @@ class TeacherController extends Controller
             ->where('ar.session_id', $session->id)
             ->select('ar.*','u.full_name','u.identifier')
             ->orderBy('u.full_name')->get();
-        return view('teacher.attendance-approval-detail', compact('session','records'));
+        return view('teacher.attendance-approval-detail', compact('session','records') + [
+            'sigCity' => DocSign::schoolCity(),
+            'signatureReady' => DocSign::signatureFile((int) $request->user()->id) !== null,
+        ]);
     }
 
     public function approveAttendanceRecord(Request $request, $sessionId, $recordId)

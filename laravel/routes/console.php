@@ -32,8 +32,9 @@ Schedule::command('student-reports:expire-unanswered')->everyFiveMinutes()->with
 
 Artisan::command('organization:expire-substitutions', function () {
     $expired = OrgService::expireDueSubstitutions();
-    $this->info("Organization substitutions completed: {$expired}");
-})->purpose('Restore original class officers after temporary substitutions expire');
+    $suspended = OrgService::expireDueSuspensions();
+    $this->info("Organization substitutions completed: {$expired}; suspensions completed: {$suspended}");
+})->purpose('Restore class officers after temporary substitutions and suspensions expire');
 
 Schedule::command('organization:expire-substitutions')->everyMinute()->withoutOverlapping();
 

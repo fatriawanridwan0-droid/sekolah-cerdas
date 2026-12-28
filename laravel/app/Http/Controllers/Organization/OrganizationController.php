@@ -10,6 +10,7 @@ use App\Support\OrgService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Schema;
 
 class OrganizationController extends Controller
 {
@@ -70,12 +71,46 @@ class OrganizationController extends Controller
         $this->authorizeClassManager($classId);
         $data = $request->validate([
             'original_membership_id' => ['required', 'integer'],
-            'substitute_student_id' => ['required', 'integer', 'exists:users,id'],
+            'substitute_student_id' => ['nullable', 'integer', 'exists:users,id'],
             'duration_type' => ['required', 'in:day,week,month'],
             'duration_value' => ['required', 'integer', 'min:1', 'max:365'],
         ]);
 
         try {
+            if (empty($data['substitute_student_id'])) {
+                $suspensionId = OrgService::suspendPosition(
+                    $classId,
+                    $positionId,
+                    (int) $data['original_membership_id'],
+                    $data['duration_type'],
+                    (int) $data['duration_value'],
+                    (int) $request->user()->id
+                );
+                $suspension = DB::table('org_membership_suspensions')->where('id', $suspensionId)->first();
+                $original = DB::table('org_memberships as m')
+                    ->join('users as u', 'u.id', '=', 'm.student_id')
+                    ->where('m.id', $suspension->membership_id)
+                    ->first(['m.student_id', 'u.full_name']);
+                $expiresAt = \Illuminate\Support\Carbon::parse($suspension->expires_at)->timezone(config('app.timezone'));
+
+                Notify::send(
+                    (int) $original->student_id,
+                    'Jabatan dinonaktifkan sementara',
+                    "Akses jabatan kelas Anda dinonaktifkan sementara hingga {$expiresAt->format('d/m/Y H:i')}.",
+                    '/student/organization',
+                    'role_assignment',
+                    ['position_id' => $positionId, 'class_id' => $classId, 'suspension_id' => $suspensionId]
+                );
+                Audit::log($request, 'organization.position_suspended', 'org_membership_suspension', $suspensionId, [
+                    'class_id' => $classId,
+                    'position_id' => $positionId,
+                    'student_id' => $original->student_id,
+                    'expires_at' => $expiresAt->toDateTimeString(),
+                ]);
+
+                return back()->with('flash', ['type' => 'success', 'message' => "Jabatan dinonaktifkan sementara hingga {$expiresAt->format('d/m/Y H:i')}."]);
+            }
+
             $substitutionId = OrgService::substitutePosition(
                 $classId,
                 $positionId,
@@ -190,68 +225,133 @@ class OrganizationController extends Controller
         $classes = $user->role === 'admin'
             ? DB::table('classes')->orderBy('name')->get()
             : OrgService::homeroomClasses((int) $user->id);
+        $classes = $classes->map(function ($class) use ($user) {
+            $class->is_homeroom = $user->role === 'teacher'
+                && (int) ($class->homeroom_teacher_id ?? 0) === (int) $user->id;
+            return $class;
+        });
 
-        $classId = (int) $request->query('class_id', 0);
-        if ($classId === 0 && $classes->isNotEmpty()) {
-            $classId = (int) $classes->first()->id;
+        $request->validate([
+            'class_ids' => ['sometimes', 'array', 'max:50'],
+            'class_ids.*' => ['required', 'integer', 'distinct'],
+            'class_id' => ['sometimes', 'integer'],
+        ]);
+        if ($request->has('class_ids')) {
+            $selectedClassIds = array_values(array_unique(array_map('intval', $request->input('class_ids', []))));
+        } elseif ($request->filled('class_id')) {
+            $selectedClassIds = [(int) $request->query('class_id')];
+        } elseif ($user->role === 'teacher') {
+            $selectedClassIds = $classes->where('is_homeroom', true)->pluck('id')->map(fn ($id) => (int) $id)->all();
+        } else {
+            $selectedClassIds = $classes->isNotEmpty() ? [(int) $classes->first()->id] : [];
         }
 
-        $class = null;
-        $positionRows = collect();
-        $members = collect();
-        $students = collect();
-        $periods = collect();
-        $collaborators = collect();
-        $availableTeachers = collect();
-
-        if ($classId > 0) {
-            $class = $classes->firstWhere('id', $classId);
-            if (!$class) {
-                abort(DB::table('classes')->where('id', $classId)->exists() ? 403 : 404);
+        $classesById = $classes->keyBy('id');
+        foreach ($selectedClassIds as $selectedClassId) {
+            if (!$classesById->has($selectedClassId)) {
+                abort(DB::table('classes')->where('id', $selectedClassId)->exists() ? 403 : 404);
             }
+        }
 
-            $positionRows = OrgService::classPositionRows($classId);
-            $members = OrgService::currentMemberships($classId)
+        $positionRowsByClass = $selectedClassIds
+            ? OrgService::classPositionRowsForClasses($selectedClassIds)
+            : collect();
+        $membersByClass = $selectedClassIds
+            ? OrgService::currentMembershipsForClasses($selectedClassIds)
                 ->join('org_positions as p', 'p.id', '=', 'm.position_id')
                 ->join('users as u', 'u.id', '=', 'm.student_id')
                 ->leftJoin('org_membership_substitutions as os', function ($join) {
                     $join->on('os.substitute_membership_id', '=', 'm.id')
                         ->where('os.status', '=', 'active');
                 })
-                ->leftJoin('org_class_positions as ocp', function ($join) use ($classId) {
-                    $join->on('ocp.position_id', '=', 'm.position_id')->where('ocp.class_id', '=', $classId);
+                ->leftJoin('org_memberships as original_m', 'original_m.id', '=', 'os.original_membership_id')
+                ->leftJoin('users as original_u', 'original_u.id', '=', 'original_m.student_id')
+                ->leftJoin('org_class_positions as ocp', function ($join) {
+                    $join->on('ocp.position_id', '=', 'm.position_id')->on('ocp.class_id', '=', 'm.class_id');
                 })
-                ->where('m.class_id', $classId)
-                ->select('m.id', 'm.position_id', 'm.student_id', 'p.code', 'os.id as substitution_id', 'os.expires_at as substitute_expires_at', DB::raw('COALESCE(ocp.name_override, p.name) as name'), 'u.full_name', 'u.identifier')
+                ->select(
+                    'm.class_id', 'm.id', 'm.position_id', 'm.student_id', 'p.code',
+                    'os.id as substitution_id', 'os.expires_at as substitute_expires_at',
+                    'original_u.full_name as original_full_name',
+                    DB::raw('COALESCE(ocp.name_override, p.name) as name'),
+                    'u.full_name', 'u.identifier'
+                )
                 ->orderBy('p.sort_order')
-                ->get();
-            $students = DB::table('users')
+                ->get()
+                ->groupBy('class_id')
+            : collect();
+        $suspendedByClass = $selectedClassIds && Schema::hasTable('org_membership_suspensions')
+            ? DB::table('org_membership_suspensions as s')
+                ->join('org_memberships as m', 'm.id', '=', 's.membership_id')
+                ->join('org_positions as p', 'p.id', '=', 'm.position_id')
+                ->join('users as u', 'u.id', '=', 'm.student_id')
+                ->leftJoin('org_class_positions as ocp', function ($join) {
+                    $join->on('ocp.position_id', '=', 'm.position_id')->on('ocp.class_id', '=', 'm.class_id');
+                })
+                ->whereIn('s.class_id', $selectedClassIds)
+                ->where('s.status', 'active')
+                ->where('s.expires_at', '>', now())
+                ->where('m.status', 'suspended')
+                ->select(
+                    's.class_id', 's.id as suspension_id', 's.expires_at', 'm.id as membership_id',
+                    'm.student_id', 'm.position_id', 'p.code', 'u.full_name', 'u.identifier',
+                    DB::raw('COALESCE(ocp.name_override, p.name) as name')
+                )
+                ->orderBy('p.sort_order')
+                ->get()
+                ->groupBy('class_id')
+            : collect();
+        $studentsByClass = $selectedClassIds
+            ? DB::table('users')
                 ->where('role', 'student')
-                ->where('class_id', $classId)
+                ->whereIn('class_id', $selectedClassIds)
                 ->where('is_active', 1)
                 ->orderBy('full_name')
-                ->get(['id', 'identifier', 'full_name']);
-            $periods = DB::table('org_periods')->where('class_id', $classId)->orderBy('id')->get();
-
-            $collaborators = DB::table('class_teacher_access as cta')
+                ->get(['id', 'identifier', 'full_name', 'class_id'])
+                ->groupBy('class_id')
+            : collect();
+        $periodsByClass = $selectedClassIds
+            ? DB::table('org_periods')->whereIn('class_id', $selectedClassIds)->orderBy('id')->get()->groupBy('class_id')
+            : collect();
+        $collaboratorsByClass = $selectedClassIds
+            ? DB::table('class_teacher_access as cta')
                 ->join('users as u', 'u.id', '=', 'cta.teacher_id')
-                ->where('cta.class_id', $classId)
+                ->whereIn('cta.class_id', $selectedClassIds)
                 ->where('cta.access_type', 'collaborator')
-                ->select('cta.id', 'cta.status', 'u.full_name', 'u.identifier')
+                ->select('cta.class_id', 'cta.id', 'cta.status', 'u.full_name', 'u.identifier')
                 ->orderBy('u.full_name')
-                ->get();
-            $linkedTeacherIds = DB::table('class_teacher_access')
-                ->where('class_id', $classId)
-                ->pluck('teacher_id')
-                ->all();
-            $availableTeachers = DB::table('users')
-                ->where('role', 'teacher')
-                ->where('is_active', 1)
-                ->where('id', '!=', $user->id)
-                ->whereNotIn('id', array_merge($linkedTeacherIds, [(int) ($class->homeroom_teacher_id ?? 0)]))
-                ->orderBy('full_name')
-                ->get(['id', 'identifier', 'full_name']);
+                ->get()
+                ->groupBy('class_id')
+            : collect();
+        $linkedTeachersByClass = $selectedClassIds
+            ? DB::table('class_teacher_access')->whereIn('class_id', $selectedClassIds)->get(['class_id', 'teacher_id'])->groupBy('class_id')
+            : collect();
+        $availableTeachers = DB::table('users')
+            ->where('role', 'teacher')
+            ->where('is_active', 1)
+            ->where('id', '!=', $user->id)
+            ->orderBy('full_name')
+            ->get(['id', 'identifier', 'full_name']);
+
+        $classPanels = [];
+        foreach ($selectedClassIds as $selectedClassId) {
+            $class = $classesById->get($selectedClassId);
+            $linkedTeacherIds = ($linkedTeachersByClass->get($selectedClassId) ?? collect())->pluck('teacher_id')->map(fn ($id) => (int) $id)->all();
+            $classPanels[] = [
+                'class' => $class,
+                'classAllowed' => true,
+                'positionRows' => $positionRowsByClass->get($selectedClassId, collect()),
+                'members' => $membersByClass->get($selectedClassId, collect()),
+                'suspendedMembers' => $suspendedByClass->get($selectedClassId, collect()),
+                'students' => $studentsByClass->get($selectedClassId, collect()),
+                'periods' => $periodsByClass->get($selectedClassId, collect()),
+                'collaborators' => $collaboratorsByClass->get($selectedClassId, collect()),
+                'availableTeachers' => $availableTeachers
+                    ->reject(fn ($teacher) => in_array((int) $teacher->id, array_merge($linkedTeacherIds, [(int) ($class->homeroom_teacher_id ?? 0)]), true))
+                    ->values(),
+            ];
         }
+        $firstPanel = $classPanels[0] ?? null;
 
         $pendingInvitations = $user->role === 'teacher'
             ? DB::table('class_teacher_access as cta')
@@ -268,19 +368,29 @@ class OrganizationController extends Controller
         return view('organization.index', [
             'elections' => $data,
             'canManage' => $this->canManage(),
-            'classAllowed' => $class !== null && $this->classAllowed($classId),
-            'class' => $class,
-            'classId' => $classId,
-            'collaborators' => $collaborators,
-            'availableTeachers' => $availableTeachers,
-            'members' => $members,
+            'classPanels' => $classPanels,
             'pendingInvitations' => $pendingInvitations,
-            'periods' => $periods,
-            'positionRows' => $positionRows,
             'positions' => OrgService::positionCatalog(),
-            'students' => $students,
             'classes' => $classes,
+            'selectedClassIds' => $selectedClassIds,
+            'class' => $firstPanel['class'] ?? null,
+            'classId' => (int) ($firstPanel['class']->id ?? 0),
+            'classAllowed' => (bool) ($firstPanel['classAllowed'] ?? false),
+            'positionRows' => $firstPanel['positionRows'] ?? collect(),
+            'members' => $firstPanel['members'] ?? collect(),
+            'students' => $firstPanel['students'] ?? collect(),
+            'periods' => $firstPanel['periods'] ?? collect(),
         ]);
+    }
+
+    /**
+     * Halaman Periode Kegiatan (route GET /organization/periods).
+     * Tampilan periode sudah menjadi bagian dari index organisasi,
+     * sehingga method ini mendelegasikan ke index() agar data & view sama.
+     */
+    public function periodsIndex(Request $request)
+    {
+        return $this->index($request);
     }
 
     // ---------- Detail kelas ----------
@@ -300,6 +410,158 @@ class OrganizationController extends Controller
         return redirect($prefix . '/organization?class_id=' . $classId);
     }
 
+    public function studentDetail(Request $request, int $classId, int $studentId)
+    {
+        $this->authorizeClass($classId);
+
+        $student = DB::table('users as u')
+            ->join('classes as c', 'c.id', '=', 'u.class_id')
+            ->leftJoin('student_profiles as sp', 'sp.user_id', '=', 'u.id')
+            ->where('u.id', $studentId)
+            ->where('u.role', 'student')
+            ->where('u.class_id', $classId)
+            ->whereExists(function ($query) use ($classId, $studentId) {
+                $query->selectRaw('1')
+                    ->from('org_memberships as m')
+                    ->where('m.class_id', $classId)
+                    ->where('m.student_id', $studentId)
+                    ->whereIn('m.status', ['active', 'suspended']);
+            })
+            ->first([
+                'u.id', 'u.full_name', 'u.identifier', 'u.is_active',
+                'c.name as class_name', 'sp.nisn', 'sp.entry_year',
+                'sp.status as profile_status', 'sp.origin_school',
+            ]);
+
+        if (!$student) {
+            abort(404, 'Siswa atau keanggotaan jabatan tidak ditemukan.');
+        }
+
+        $positions = DB::table('org_memberships as m')
+            ->join('org_positions as p', 'p.id', '=', 'm.position_id')
+            ->leftJoin('org_class_positions as cp', function ($join) use ($classId) {
+                $join->on('cp.position_id', '=', 'm.position_id')->where('cp.class_id', '=', $classId);
+            })
+            ->where('m.class_id', $classId)
+            ->where('m.student_id', $studentId)
+            ->whereIn('m.status', ['active', 'suspended'])
+            ->orderBy('p.sort_order')
+            ->get([
+                DB::raw('COALESCE(cp.name_override, p.name) as name'),
+                'm.status',
+            ]);
+
+        return response()->json(['student' => $student, 'positions' => $positions]);
+    }
+
+    public function replacePosition(Request $request, int $classId, int $positionId)
+    {
+        $this->authorizeClassManager($classId);
+        $data = $request->validate([
+            'old_membership_id' => ['required', 'integer'],
+            'student_user_id' => ['required', 'integer', 'exists:users,id'],
+            'reason' => ['nullable', 'string', 'max:255'],
+        ]);
+        $oldMembership = DB::table('org_memberships')
+            ->where('id', (int) $data['old_membership_id'])
+            ->where('class_id', $classId)
+            ->where('position_id', $positionId)
+            ->where('status', 'active')
+            ->first();
+
+        try {
+            $membershipId = OrgService::replacePosition(
+                $classId,
+                $positionId,
+                (int) $data['old_membership_id'],
+                (int) $data['student_user_id'],
+                (int) $request->user()->id,
+                $data['reason'] ?? null
+            );
+        } catch (OrgException $exception) {
+            return back()->withInput()->with('flash', ['type' => 'danger', 'message' => $exception->getMessage()]);
+        }
+
+        $position = DB::table('org_positions as p')
+            ->leftJoin('org_class_positions as cp', function ($join) use ($classId) {
+                $join->on('cp.position_id', '=', 'p.id')->where('cp.class_id', '=', $classId);
+            })
+            ->where('p.id', $positionId)
+            ->selectRaw('COALESCE(cp.name_override, p.name) as position_name')
+            ->value('position_name');
+        $className = DB::table('classes')->where('id', $classId)->value('name');
+
+        if ($oldMembership) {
+            Notify::send(
+                (int) $oldMembership->student_id,
+                'Jabatan kelas diperbarui',
+                "Jabatan {$position} di kelas {$className} telah dialihkan kepada siswa lain.",
+                '/student/organization',
+                'role_assignment',
+                ['class_id' => $classId, 'position_id' => $positionId]
+            );
+        }
+        Notify::send(
+            (int) $data['student_user_id'],
+            'Jabatan kelas ditetapkan',
+            "Anda ditetapkan sebagai {$position} di kelas {$className}.",
+            '/student/organization',
+            'role_assignment',
+            ['class_id' => $classId, 'position_id' => $positionId]
+        );
+        Audit::log($request, 'organization.position_replaced', 'org_membership', $membershipId, [
+            'class_id' => $classId,
+            'position_id' => $positionId,
+            'old_student_id' => $oldMembership->student_id ?? null,
+            'new_student_id' => $data['student_user_id'],
+        ]);
+
+        return back()->with('flash', ['type' => 'success', 'message' => 'Pemegang jabatan berhasil diganti.']);
+    }
+
+    public function reactivateSuspension(Request $request, int $classId, int $suspensionId)
+    {
+        $this->authorizeClassManager($classId);
+        $suspension = DB::table('org_membership_suspensions as s')
+            ->join('org_memberships as m', 'm.id', '=', 's.membership_id')
+            ->where('s.id', $suspensionId)
+            ->where('s.class_id', $classId)
+            ->where('s.status', 'active')
+            ->first(['s.position_id', 'm.student_id']);
+        if (!$suspension) {
+            abort(404);
+        }
+
+        try {
+            $restored = OrgService::reactivateSuspension($classId, $suspensionId);
+        } catch (OrgException $exception) {
+            return back()->with('flash', ['type' => 'danger', 'message' => $exception->getMessage()]);
+        }
+
+        Notify::send(
+            (int) $suspension->student_id,
+            $restored ? 'Jabatan aktif kembali' : 'Penonaktifan berakhir',
+            ($restored
+                ? 'Wali kelas mengaktifkan kembali jabatan dan akses khusus kelas Anda.'
+                : 'Penonaktifan berakhir, tetapi jabatan tidak dapat dipulihkan karena posisi atau periode kelas sudah berakhir.')
+                . "\n\n" . OrgService::suspensionHandoverSummary($classId, $suspensionId),
+            '/student/organization',
+            'role_assignment',
+            ['class_id' => $classId, 'position_id' => $suspension->position_id]
+        );
+        Audit::log($request, 'organization.position_reactivated', 'org_membership_suspension', $suspensionId, [
+            'class_id' => $classId,
+            'position_id' => $suspension->position_id,
+            'student_id' => $suspension->student_id,
+            'restored' => $restored,
+        ]);
+
+        return back()->with('flash', [
+            'type' => $restored ? 'success' : 'warning',
+            'message' => $restored ? 'Jabatan siswa aktif kembali.' : 'Jabatan tidak dapat dipulihkan karena posisi atau periode kelas sudah berakhir.',
+        ]);
+    }
+
     public function updatePosition(Request $request, $classId, $positionId)
     {
         $classId = (int) $classId;
@@ -314,6 +576,17 @@ class OrganizationController extends Controller
         if (!$position) {
             abort(404);
         }
+        $wasActive = OrgService::positionActiveForClass($classId, $positionId);
+        $affectedStudents = !$data['is_active'] && $wasActive
+            ? DB::table('org_memberships')
+                ->where('class_id', $classId)
+                ->where('position_id', $positionId)
+                ->whereIn('status', ['active', 'suspended'])
+                ->pluck('student_id')
+                ->unique()
+                ->map(fn ($id) => (int) $id)
+                ->all()
+            : [];
 
         try {
             OrgService::setPositionActive($classId, $positionId, (bool) $data['is_active'], $request->user()->id);
@@ -328,6 +601,20 @@ class OrganizationController extends Controller
                 'name_override' => trim($data['name']) === $position->name ? null : trim($data['name']),
                 'updated_at' => now(),
             ]);
+
+        if ($affectedStudents) {
+            $className = DB::table('classes')->where('id', $classId)->value('name');
+            foreach ($affectedStudents as $studentId) {
+                Notify::send(
+                    $studentId,
+                    'Jabatan kelas dinonaktifkan',
+                    "Jabatan {$data['name']} di kelas {$className} dinonaktifkan. Akses khusus jabatan tersebut telah dihentikan.",
+                    '/student/organization',
+                    'role_assignment',
+                    ['class_id' => $classId, 'position_id' => $positionId]
+                );
+            }
+        }
 
         Audit::log($request, 'organization.position_updated', 'org_class_position', $positionId, [
             'class_id' => $classId,
@@ -433,14 +720,26 @@ class OrganizationController extends Controller
         $classId = (int) $classId;
         $positionId = (int) $positionId;
         $this->authorizeClassManager($classId);
-
-        try {
-            OrgService::setPositionActive($classId, $positionId, false);
-        } catch (OrgException $e) {
-            return back()->with('flash', ['type' => 'danger', 'message' => $e->getMessage()]);
+        $position = DB::table('org_positions as p')
+            ->leftJoin('org_class_positions as cp', function ($join) use ($classId) {
+                $join->on('cp.position_id', '=', 'p.id')->where('cp.class_id', '=', $classId);
+            })
+            ->where('p.id', $positionId)
+            ->select('p.id', DB::raw('COALESCE(cp.name_override, p.name) as name'))
+            ->first();
+        if (!$position) {
+            abort(404);
         }
 
-        return back()->with('flash', ['type' => 'success', 'message' => 'Posisi non-aktifkan.']);
+        $data = $request->validate(['is_active' => ['sometimes', 'boolean']]);
+        $request->merge([
+            'name' => $position->name,
+            'is_active' => array_key_exists('is_active', $data)
+                ? (bool) $data['is_active']
+                : !OrgService::positionActiveForClass($classId, $positionId),
+        ]);
+
+        return $this->updatePosition($request, $classId, $positionId);
     }
 
     public function assignPosition(Request $request, $classId, $positionId)
@@ -481,10 +780,36 @@ class OrganizationController extends Controller
             'student_user_id' => ['required', 'integer', 'exists:users,id'],
             'reason' => ['nullable', 'string', 'max:255'],
         ]);
+        $currentMembership = OrgService::currentMemberships($classId)
+            ->where('m.position_id', $positionId)
+            ->where('m.student_id', (int) $data['student_user_id'])
+            ->first(['m.id']);
+        $substitution = $currentMembership
+            ? DB::table('org_membership_substitutions')
+                ->where('substitute_membership_id', $currentMembership->id)
+                ->where('status', 'active')
+                ->first()
+            : null;
 
         try {
             OrgService::revokePosition($classId, $positionId, (int) $data['student_user_id'], $request->user()->id, $data['reason'] ?? null);
             Notify::send((int) $data['student_user_id'], 'Peran Dibatalkan', "Peran {$positionId} untuk kelas {$classId} telah diakhiri.", '/student', 'role_assignment', ['position_id' => $positionId, 'class_id' => $classId]);
+            if ($substitution) {
+                $original = DB::table('org_memberships')->where('id', $substitution->original_membership_id)->first();
+                if ($original) {
+                    $restored = OrgService::currentMemberships($classId)->where('m.id', $original->id)->exists();
+                    Notify::send(
+                        (int) $original->student_id,
+                        $restored ? 'Jabatan aktif kembali' : 'Jabatan pengganti dihentikan',
+                        $restored
+                            ? 'Pengganti sementara berakhir lebih awal. Jabatan dan akses khusus kelas Anda aktif kembali.'
+                            : 'Pengganti sementara dihentikan, tetapi jabatan Anda tidak dapat dipulihkan karena periode atau posisi kelas sudah berakhir.',
+                        '/student/organization',
+                        'role_assignment',
+                        ['class_id' => $classId, 'position_id' => $positionId]
+                    );
+                }
+            }
         } catch (OrgException $e) {
             return back()->with('flash', ['type' => 'danger', 'message' => $e->getMessage()]);
         }
@@ -874,17 +1199,39 @@ class OrganizationController extends Controller
 
     // ================= Fase 8: Sekretaris =================
 
-    public function sekretarisIndex(Request $request, $classId)
+    public function sekretarisIndex(Request $request, $classId = null)
     {
         $user = $request->user();
         if (!$user) {
             abort(403);
         }
+
+        // Route /organization/sekretaris tidak membawa {classId}; ambil dari query atau kelas wali kelas.
+        if ($classId === null) {
+            $classId = $request->query('class_id');
+        }
+        if ($classId === null) {
+            $classId = $user->role === 'admin'
+                ? DB::table('classes')->orderBy('id')->value('id')
+                : OrgService::homeroomClasses((int) $user->id)->pluck('id')->first();
+        }
+        if ($classId === null) {
+            abort(404, 'Belum ada kelas yang dapat ditampilkan.');
+        }
+
         if ($user->role !== 'admin' && ! OrgService::isHomeroom((int) $user->id, (int) $classId)) {
             abort(403, 'Akses ditolak: hanya admin atau wali kelas yang dapat melihat sekretaris.');
         }
 
         $classId = (int) $classId;
+
+        // Daftar siswa aktif kelas untuk form penetapan sekretaris.
+        $users = DB::table('users')
+            ->where('role', 'student')
+            ->where('class_id', $classId)
+            ->where('is_active', 1)
+            ->orderBy('full_name')
+            ->get(['id', 'full_name']);
 
         // Cek posisi sekretaris dalam org_positions
         $sekretarisPosition = DB::table('org_positions')->where('code', 'sekretaris')->first();
@@ -925,6 +1272,7 @@ class OrganizationController extends Controller
         return view('organization.sekretaris', [
             'classId' => $classId,
             'positionData' => $positionData,
+            'users' => $users,
             'canManage' => $this->canManage(),
         ]);
     }
@@ -982,5 +1330,21 @@ class OrganizationController extends Controller
         Audit::log($request, 'organization.sekretaris_revoked', 'org_membership', null, ['class_id' => $classId, 'position_id' => $positionId, 'student_id' => $data['student_user_id']]);
 
         return back()->with('flash', ['type' => 'success', 'message' => 'Jabatan Sekretaris siswa diakhiri.']);
+    }
+
+    // Fitur baru untuk Guru
+    public function academicYearIndex()
+    {
+        return view('teacher.organization.academic_year');
+    }
+
+    public function classPromotionIndex()
+    {
+        return view('teacher.organization.class_promotion');
+    }
+
+    public function lessonScheduleIndex()
+    {
+        return view('teacher.organization.lesson_schedule');
     }
 }

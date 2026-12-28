@@ -2,8 +2,21 @@
 
 use Illuminate\Support\Facades\Route;
 
+require __DIR__.'/library.php';
+
 Route::get('/', function () {
-    $role = auth()->user()->role;
+    $user = auth()->user();
+    $role = $user->role;
+    $isLibraryStaff = $role === 'teacher'
+        && ! \Illuminate\Support\Facades\Gate::forUser($user)->allows('teacher.access')
+        && $user->roles()->whereIn('code', ['pustakawan', 'kepala_perpustakaan'])->exists();
+    if ($isLibraryStaff) {
+        return redirect('/library');
+    }
     return redirect($role === 'admin' ? '/admin' : ($role === 'teacher' ? '/teacher' : '/student'));
 })->middleware('auth');
+
+// Routes registrasi baru
+Route::get('/register', [App\Http\Controllers\Auth\RegisterController::class, 'showRegistrationForm'])->name('register');
+Route::post('/register', [App\Http\Controllers\Auth\RegisterController::class, 'register'])->name('register.submit');
 

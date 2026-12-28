@@ -572,6 +572,8 @@ hr { border:0; border-top:1px solid var(--border-soft); margin: 16px 0; }
 
 .scu-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:24px;overflow:auto}
 .scu-backdrop[hidden]{display:none !important}
+dialog.scu-backdrop:not([open]){display:none!important}
+dialog.scu-backdrop::backdrop{background:transparent}
 .scu-dialog{background:#fff;color:#1f2937;border-radius:12px;max-width:960px;width:100%;max-height:92vh;overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.3);padding:20px}
 .scu-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;padding-bottom:10px;border-bottom:1px solid #e5e7eb}
 
@@ -588,3 +590,28 @@ hr { border:0; border-top:1px solid var(--border-soft); margin: 16px 0; }
 .submission-table td:nth-child(5){min-width:180px;}
 .submission-table td:nth-child(6){min-width:320px;}
 .table-wrap td,.table-wrap th{word-break:break-word;overflow-wrap:anywhere;}
+
+/* --- ORGANISASI KELAS: KARTU ANGGOTA & KELOLA JABATAN --- */
+.org-member-card { border: 1px solid var(--border-soft); border-radius: 16px; background: #fff; padding: 16px 18px; }
+.org-member-card + .org-member-card { margin-top: 14px; }
+.org-member-main { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 16px; align-items: center; }
+.org-member-person { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.org-member-person strong { font-size: 15px; color: var(--text-main); }
+.org-member-position { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.org-member-note { margin: 0; white-space: normal; text-align: left; line-height: 1.4; font-weight: 600; }
+.org-member-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.org-manage-subtitle { margin: 2px 0 0; }
+.org-manage-errors { margin-bottom: 14px; }
+.org-manage-modal .scu-head h2 { font-size: 1.1rem; margin: 0; }
+.org-manage-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; align-items: start; }
+.org-action-form { display: flex; flex-direction: column; gap: 10px; background: #F8FAFC; border: 1px solid var(--border-soft); border-radius: 14px; padding: 14px; margin: 0; min-width: 0; }
+.org-action-form h3 { margin: 0; font-size: 13px; font-weight: 800; color: var(--text-main); }
+.org-action-form label { margin: 0; font-size: 12px; font-weight: 700; color: var(--text-muted); }
+.org-action-form input, .org-action-form select { margin-top: 6px; min-height: 40px; padding: 8px 10px; font-size: 13px; border-radius: 10px; }
+.org-action-form .btn { align-self: flex-start; }
+.org-action-wide { grid-column: 1 / -1; }
+.org-action-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 760px) {
+  .org-member-main { grid-template-columns: 1fr; align-items: start; gap: 10px; }
+  .org-action-fields { grid-template-columns: 1fr; }
+}

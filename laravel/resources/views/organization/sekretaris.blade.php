@@ -15,9 +15,7 @@
 <div class="panel">
   <div class="panel-head"><div><h2>Tidak ada data</h2><p>Belum ada posisi Sekretaris yang terdefinisi atau aktif untuk kelas ini.</p></div></div>
 </div>
-@endif
-
-@if($positionData)
+@else
 <div class="panel">
   <div class="panel-head"><div><h2>Sekretaris Kelas {{ $classId }}</h2></div></div>
   <div class="table-wrap">
@@ -31,14 +29,22 @@
         </tr>
       </thead>
       <tbody>
-        @foreach($positionData as $p)
         <tr>
-          <td>{{ $p['name'] }} <span class="mono">{{ $p['code'] }}</span></td>
-          <td>{{ $p['code'] }}</td>
+          <td>{{ $positionData['name'] }} <span class="mono">{{ $positionData['code'] }}</span></td>
+          <td><span class="mono">{{ $positionData['code'] }}</span></td>
           <td>
-            @if(isset($p['holders']) && is_array($p['holders']) && count($p['holders']) > 0)
-              @foreach($p['holders'] as $studentId => $names)
-                <span class="pill pill-small pill-blue" style="margin-right: 4px;">{{ implode(', ', $names) }}</span>
+            @if(!empty($positionData['holders']) && is_array($positionData['holders']))
+              @foreach($positionData['holders'] as $studentId => $names)
+                <div style="margin-bottom: 4px;">
+                  <span class="pill pill-small pill-blue">{{ implode(', ', $names) }}</span>
+                  @if($canManage)
+                    <form method="post" action="/admin/organization/sekretaris/{{ $classId }}/revoke" class="form-inline" style="display:inline;">@csrf
+                      <input type="hidden" name="student_user_id" value="{{ $studentId }}">
+                      <input type="text" name="reason" placeholder="Alasan (opsional)" maxlength="255">
+                      <button class="btn btn-ghost btn-xs" type="submit">Batal</button>
+                    </form>
+                  @endif
+                </div>
               @endforeach
             @else
               <span class="muted">Belum terdaftar</span>
@@ -46,29 +52,19 @@
           </td>
           <td>
             @if($canManage)
-              @if(!isset($p['holders']) || !is_array($p['holders']) || count($p['holders']) === 0)
-                <form method="post" action="/organization/sekretaris/{{ $classId }}/assign" class="form-inline">@csrf
-                  <input type="hidden" name="student_user_id" value="">
-                  <select name="student_user_id" class="input-control">
-                    <option value="">-- Pilih Siswa --</option>
-                    @foreach($users as $u)
-                      <option value="{{ $u->id }}">{{ $u->full_name }}</option>
-                    @endforeach
-                  </select>
-                  <input type="text" name="reason" placeholder="Alasan (opsional)" maxlength="255">
-                  <button class="btn btn-primary btn-xs" type="submit">Tetapkan</button>
-                </form>
-              @else
-                <form method="post" action="/organization/sekretaris/{{ $classId }}/revoke" class="form-inline">@csrf
-                  <input type="hidden" name="student_user_id" value="{{ $studentId }}">
-                  <input type="text" name="reason" placeholder="Alasan (wajib jika revoke)" maxlength="255">
-                  <button class="btn btn-ghost btn-xs" type="submit">Batal</button>
-                </form>
-              @endif
+              <form method="post" action="/admin/organization/sekretaris/{{ $classId }}/assign" class="form-inline">@csrf
+                <select name="student_user_id" class="input-control">
+                  <option value="">-- Pilih Siswa --</option>
+                  @foreach($users as $u)
+                    <option value="{{ $u->id }}">{{ $u->full_name }}</option>
+                  @endforeach
+                </select>
+                <input type="text" name="reason" placeholder="Alasan (opsional)" maxlength="255">
+                <button class="btn btn-primary btn-xs" type="submit">Tetapkan</button>
+              </form>
             @endif
           </td>
         </tr>
-        @endforeach
       </tbody>
     </table>
   </div>

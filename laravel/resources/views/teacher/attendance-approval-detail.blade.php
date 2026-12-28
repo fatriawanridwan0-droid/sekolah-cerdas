@@ -7,10 +7,18 @@
     <h1>Detail Absensi</h1>
     <p>{{ $session->level_code }} · {{ $session->class_name }} · {{ $session->subject_name }} · {{ $session->attendance_date }} · diajukan oleh {{ $session->submitter_name ?? '-' }}</p>
   </div>
-  <a class="btn btn-light" href="/teacher/attendance-approvals">Kembali</a>
+  <div class="form-actions">
+    <a class="btn btn-light" href="/teacher/attendance-approvals">Kembali</a>
+    <a class="btn btn-light" href="/teacher/attendance-approvals/{{ $session->id }}/print" target="_blank" rel="noopener">Cetak</a>
+    <a class="btn btn-primary" href="/teacher/attendance-approvals/{{ $session->id }}/pdf">Unduh PDF</a>
+    <a class="btn btn-light" href="/teacher/attendance-approvals/{{ $session->id }}/export">Unduh Excel</a>
+  </div>
 </div>
+
 <div class="panel">
-  <div class="panel-head"><div><h2>Daftar Siswa</h2><p>Status sesi: <span class="pill pill-blue">{{ $session->confirmation_status }}</span>. Anda bisa setujui/tolak per siswa.</p></div></div>
+  <div class="panel-head"><div><h2>Daftar Siswa</h2><p>Status sesi: <span class="pill pill-blue">{{ $session->confirmation_status }}</span>. Anda bisa setujui/tolak per siswa.</p></div>
+    <span class="small muted">TTD: {{ $signatureReady ? 'tersimpan' : 'belum diatur' }}</span>
+  </div>
   <div class="table-wrap"><table class="table"><thead><tr><th>Siswa</th><th>Status Hadir</th><th>Jam</th><th>Catatan</th><th>Status ACC</th><th>Aksi</th></tr></thead><tbody>
     @foreach($records as $r)
       <tr>
@@ -29,4 +37,6 @@
     @endforeach
   </tbody></table></div>
 </div>
+
+@include('teacher._signature-panel')
 @endsection

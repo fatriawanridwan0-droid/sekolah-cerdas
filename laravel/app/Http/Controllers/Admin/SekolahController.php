@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Support\Audit;
+use App\Support\UploadImage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -18,7 +19,22 @@ class SekolahController extends Controller
 
     public function create()
     {
-        return view('admin.sekolah.form');
+        return view('admin.sekolah.form', ['sekolah' => null]);
+    }
+
+    /** Serves uploaded image files (webp) dari storage/app/sekolah_media untuk preview di form. */
+    public function media(string $filename)
+    {
+        if (! preg_match('/^[A-Za-z0-9._-]+\.(webp|png|jpe?g|gif)$/i', $filename)) {
+            abort(404);
+        }
+        $path = storage_path('app/sekolah_media/' . $filename);
+        if (! is_file($path)) {
+            abort(404);
+        }
+        return response()->file($path, [
+            'Content-Type' => mime_content_type($path) ?: 'image/webp',
+        ]);
     }
 
     public function store(Request $request)
@@ -28,26 +44,27 @@ class SekolahController extends Controller
             'nomor_induk' => 'required|string|max:50|unique:sekolah,nomor_induk',
             'lokasi' => 'nullable|string',
             'tipe_sekolah' => 'required|string|max:100',
-            'kop_surat_besar' => 'nullable|string',
-            'kop_surat_kecil' => 'nullable|string',
-            'icon' => 'nullable|string',
-            'vancion' => 'nullable|string',
+            'kop_surat_besar' => 'nullable|file|mimes:jpg,jpeg,png,gif,webp|max:2048',
+            'kop_surat_kecil' => 'nullable|file|mimes:jpg,jpeg,png,gif,webp|max:2048',
+            'icon' => 'nullable|file|mimes:jpg,jpeg,png,gif,webp|max:2048',
+            'vancion' => 'nullable|file|mimes:jpg,jpeg,png,gif,webp|max:2048',
             'is_active' => 'nullable|boolean',
         ]);
 
-        $id = DB::table('sekolah')->insertGetId([
+        $insert = [
             'nama_sekolah' => $validated['nama_sekolah'],
             'nomor_induk' => $validated['nomor_induk'],
             'lokasi' => $validated['lokasi'] ?? null,
             'tipe_sekolah' => $validated['tipe_sekolah'],
-            'kop_surat_besar' => $validated['kop_surat_besar'] ?? null,
-            'kop_surat_kecil' => $validated['kop_surat_kecil'] ?? null,
-            'icon' => $validated['icon'] ?? null,
-            'vancion' => $validated['vancion'] ?? null,
             'is_active' => $request->boolean('is_active', true),
             'created_at' => now(),
             'updated_at' => now(),
-        ]);
+        ];
+        foreach (['kop_surat_besar', 'kop_surat_kecil', 'icon', 'vancion'] as $field) {
+            $insert[$field] = $request->hasFile($field) ? (UploadImage::store($request->file($field), $field) ?: null) : null;
+        }
+
+        $id = DB::table('sekolah')->insertGetId($insert);
 
         Audit::log($request, 'admin.sekolah_created', 'sekolah', $id, [
             'nomor_induk' => $validated['nomor_induk'],
@@ -68,7 +85,8 @@ class SekolahController extends Controller
     public function update(Request $request, $id)
     {
         $id = (int) $id;
-        if (! DB::table('sekolah')->where('id', $id)->exists()) {
+        $existing = DB::table('sekolah')->find($id);
+        if (! $existing) {
             abort(404, 'Data sekolah tidak ditemukan.');
         }
 
@@ -77,25 +95,29 @@ class SekolahController extends Controller
             'nomor_induk' => ['required', 'string', 'max:50', Rule::unique('sekolah', 'nomor_induk')->ignore($id)],
             'lokasi' => 'nullable|string',
             'tipe_sekolah' => 'required|string|max:100',
-            'kop_surat_besar' => 'nullable|string',
-            'kop_surat_kecil' => 'nullable|string',
-            'icon' => 'nullable|string',
-            'vancion' => 'nullable|string',
+            'kop_surat_besar' => 'nullable|file|mimes:jpg,jpeg,png,gif,webp|max:2048',
+            'kop_surat_kecil' => 'nullable|file|mimes:jpg,jpeg,png,gif,webp|max:2048',
+            'icon' => 'nullable|file|mimes:jpg,jpeg,png,gif,webp|max:2048',
+            'vancion' => 'nullable|file|mimes:jpg,jpeg,png,gif,webp|max:2048',
             'is_active' => 'nullable|boolean',
         ]);
 
-        DB::table('sekolah')->where('id', $id)->update([
+        $updates = [
             'nama_sekolah' => $validated['nama_sekolah'],
             'nomor_induk' => $validated['nomor_induk'],
             'lokasi' => $validated['lokasi'] ?? null,
             'tipe_sekolah' => $validated['tipe_sekolah'],
-            'kop_surat_besar' => $validated['kop_surat_besar'] ?? null,
-            'kop_surat_kecil' => $validated['kop_surat_kecil'] ?? null,
-            'icon' => $validated['icon'] ?? null,
-            'vancion' => $validated['vancion'] ?? null,
-            'is_active' => $request->boolean('is_active', false),
-            'updated_at' => now(),
-        ]);
+            'is_active' => $request->boolean('is_active', $existing->is_active),
+        ];
+        foreach (['kop_surat_besar', 'kop_surat_kecil', 'icon', 'vancion'] as $field) {
+            // jika tidak ada file baru, pertahankan nilai lama
+            $updates[$field] = $request->hasFile($field)
+                ? (UploadImage::store($request->file($field), $field) ?: null)
+                : $existing->{$field};
+        }
+        $updates['updated_at'] = now();
+
+        DB::table('sekolah')->where('id', $id)->update($updates);
 
         Audit::log($request, 'admin.sekolah_updated', 'sekolah', $id, [
             'nomor_induk' => $validated['nomor_induk'],

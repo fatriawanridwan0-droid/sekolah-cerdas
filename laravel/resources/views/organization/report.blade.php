@@ -36,8 +36,8 @@
       <tbody>
         @foreach($positionData as $p)
         <tr>
-          <td>{{ $p['name'] }} <span class="mono">{{ $p['code'] }}</span></td>
-          <td>{{ optional($p['code']) }}</td>
+          <td>{{ $p['name'] }}</td>
+          <td><span class="mono">{{ $p['code'] }}</span></td>
           <td>
             @if(count($p['holders']) > 0)
               @foreach($p['holders'] as $h)

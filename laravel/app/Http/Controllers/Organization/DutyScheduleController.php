@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Organization;
 
 use App\Http\Controllers\Controller;
 use App\Support\Audit;
+use App\Support\DocSign;
 use App\Support\Notify;
 use App\Support\OrgService;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -22,16 +24,22 @@ class DutyScheduleController extends Controller
 
     public function teacherIndex(Request $request)
     {
-        $classes = OrgService::homeroomClasses((int) $request->user()->id);
+        // Hanya kelas tempat guru menjadi WALI KELAS (bukan kolaborator).
+        $classes = DB::table('classes')
+            ->where('homeroom_teacher_id', (int) $request->user()->id)
+            ->orderBy('name')
+            ->get();
         $classId = (int) $request->query('class_id', 0);
         if ($classId === 0 && $classes->isNotEmpty()) {
             $classId = (int) $classes->first()->id;
         }
         $class = $classId ? $classes->firstWhere('id', $classId) : null;
         if ($classId && !$class) {
+            // class_id di luar daftar kelas wali kelas: tolak akses
             abort(DB::table('classes')->where('id', $classId)->exists() ? 403 : 404);
         }
 
+        // Siswa selalu diambil dari kelas yang sedang dipilih saja.
         $students = $class
             ? DB::table('users')->where('role', 'student')->where('class_id', $classId)->where('is_active', 1)->orderBy('full_name')->get(['id', 'identifier', 'full_name'])
             : collect();
@@ -60,21 +68,69 @@ class DutyScheduleController extends Controller
         $user = $request->user();
         $classId = (int) ($user->class_id ?? 0);
         $class = $classId ? DB::table('classes')->where('id', $classId)->first() : null;
-        $isSecretary = $classId > 0 && OrgService::hasActiveMembership((int) $user->id, $classId, 'sekretaris');
         $activeSchedule = $class ? $this->latestSchedule($classId, 'published') : null;
-        $pendingSchedule = $class && $isSecretary
-            ? DB::table('class_duty_schedules')->where('class_id', $classId)->where('status', 'pending')->where('created_by', $user->id)->latest('id')->first()
-            : null;
+
+        // Jika belum ada jadwal yang diterbitkan, siapkan notif untuk wali kelas
+        $noScheduleMessage = null;
+        if ($class && ! $activeSchedule) {
+            $waliId = $class->homeroom_teacher_id;
+            $wali = $waliId ? DB::table('users')->where('id', (int) $waliId)->first() : null;
+            $gender = $wali ? $this->personGender((int) $wali->id) : null;
+            $title = ($gender === 'P') ? 'Ibu' : 'Bapak';
+            $waliName = $wali ? $wali->full_name : '-';
+            $noScheduleMessage = 'Jadwal Piket Belum Ada Pada Menu Ini - Silahkan Hubungi ' . $title . ' ' . $waliName;
+        }
 
         return view('student.duty-schedule', [
             'activeSchedule' => $activeSchedule,
             'class' => $class,
-            'isSecretary' => $isSecretary,
-            'pendingSchedule' => $pendingSchedule,
-            'students' => $class
-                ? DB::table('users')->where('role', 'student')->where('class_id', $classId)->where('is_active', 1)->orderBy('full_name')->get(['id', 'identifier', 'full_name'])
-                : collect(),
             'weekdays' => self::WEEKDAYS,
+            'noScheduleMessage' => $noScheduleMessage,
+            'meId' => (int) $user->id,
+        ]);
+    }
+
+    // ==================== CETAK / EKSPOR JADWAL SISWA ====================
+
+    /** Halaman cetak jadwal piket (bisa disimpan sebagai PDF lewat dialog cetak browser). */
+    public function studentDutyPrint(Request $request)
+    {
+        $data = $this->dutyPrintData($request);
+        $data['standalone'] = true;
+        $data['forPdf'] = false;
+        return view('student.duty-schedule-print', $data);
+    }
+
+    /** Unduh PDF jadwal piket. */
+    public function studentDutyPdf(Request $request)
+    {
+        $data = $this->dutyPrintData($request);
+        $data['standalone'] = false;
+        $data['forPdf'] = true;
+        $pdf = Pdf::loadView('student.duty-schedule-print', $data)->setPaper('a4', 'portrait');
+        $name = 'Jadwal_Piket_' . preg_replace('/[^A-Za-z0-9_-]+/', '-', (string) $data['class']->name) . '.pdf';
+        return $pdf->download($name);
+    }
+
+    /** Ekspor jadwal piket sebagai Excel (.xls). */
+    public function studentDutyExport(Request $request)
+    {
+        $data = $this->dutyPrintData($request);
+
+        // Excel membaca gambar TTD dari path berkas lokal (file:///)
+        $data['signatureExcel'] = null;
+        $sigFile = $data['signatureFile'];
+        if ($sigFile) {
+            $data['signatureExcel'] = 'file:///' . str_replace('\\', '/', $sigFile);
+        }
+
+        $html = view('student.duty-schedule-export', $data)->render();
+        $name = 'Jadwal_Piket_' . preg_replace('/[^A-Za-z0-9_-]+/', '-', (string) $data['class']->name) . '.xls';
+        return response($html, 200, [
+            'Content-Type' => 'application/vnd.ms-excel; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="' . $name . '"',
+            'Pragma' => 'public',
+            'Cache-Control' => 'no-store',
         ]);
     }
 
@@ -192,6 +248,41 @@ class DutyScheduleController extends Controller
         return back()->with('flash', ['type' => 'success', 'message' => 'Usulan jadwal piket ditolak.']);
     }
 
+    /** Data bersama untuk cetak/PDF/ekspor jadwal piket siswa. */
+    private function dutyPrintData(Request $request): array
+    {
+        $user = $request->user();
+        $classId = (int) ($user->class_id ?? 0);
+        $class = $classId ? DB::table('classes')->where('id', $classId)->first() : null;
+        if (! $class) {
+            abort(404);
+        }
+        $activeSchedule = $this->latestSchedule($classId, 'published');
+
+        // Wali kelas (penandatangan TTD pada dokumen)
+        $waliId = $class->homeroom_teacher_id;
+        $wali = $waliId ? DB::table('users')->where('id', (int) $waliId)->first() : null;
+
+        return [
+            'class' => $class,
+            'activeSchedule' => $activeSchedule,
+            'weekdayList' => self::WEEKDAYS,
+            'wali' => $wali,
+            'city' => DocSign::schoolCity(),
+            'dateLabel' => DocSign::indonesianDate(now()),
+            'signature' => $wali ? DocSign::signatureDataUri((int) $wali->id) : null,
+            'signatureFile' => $wali ? DocSign::signatureFile((int) $wali->id) : null,
+            'nipLabel' => $wali ? DocSign::nipOf($wali) : '-',
+        ];
+    }
+
+    /** Gender pengguna dari person_profiles; null bila tidak ada. */
+    private function personGender(int $userId): ?string
+    {
+        $pp = DB::table('person_profiles')->where('user_id', $userId)->first();
+        return $pp ? $pp->gender : null;
+    }
+
     private function saveSchedule(Request $request, int $classId, string $status): ?int
     {
         $data = $request->validate([
@@ -294,7 +385,7 @@ class DutyScheduleController extends Controller
             ->where('a.schedule_id', $scheduleId)
             ->orderBy('a.day_of_week')
             ->orderBy('u.full_name')
-            ->get(['a.day_of_week', 'u.identifier', 'u.full_name'])
+            ->get(['a.day_of_week', 'u.id', 'u.identifier', 'u.full_name'])
             ->groupBy('day_of_week');
     }
 }
