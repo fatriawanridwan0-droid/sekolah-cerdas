@@ -13,11 +13,28 @@ use Illuminate\Support\Str;
  */
 class UploadImage
 {
-    public static function store(UploadedFile $file, string $prefix): ?string
+    public static function store(
+        UploadedFile $file,
+        string $prefix,
+        string $directory = 'sekolah_media',
+        ?int $maxDimension = null
+    ): ?string
     {
-        $dir = storage_path('app/sekolah_media');
+        if (! preg_match('/^[A-Za-z0-9_-]+$/', $directory)) {
+            throw new \InvalidArgumentException('Direktori upload gambar tidak valid.');
+        }
+        if ($maxDimension !== null && $maxDimension < 1) {
+            throw new \InvalidArgumentException('Ukuran maksimum gambar tidak valid.');
+        }
+
+        $dir = storage_path('app/' . $directory);
         if (! is_dir($dir)) {
             mkdir($dir, 0755, true);
+        }
+
+        $imageInfo = @getimagesize($file->getRealPath());
+        if ($imageInfo === false || ($maxDimension !== null && $imageInfo[0] * $imageInfo[1] > 20000000)) {
+            return null;
         }
 
         $source = @imagecreatefromstring(file_get_contents($file->getRealPath()));
@@ -27,14 +44,23 @@ class UploadImage
 
         $w = imagesx($source);
         $h = imagesy($source);
-        $target = imagecreatetruecolor($w, $h);
+        $scale = $maxDimension === null ? 1 : min(1, $maxDimension / max($w, $h));
+        $targetWidth = max(1, (int) round($w * $scale));
+        $targetHeight = max(1, (int) round($h * $scale));
+        $target = imagecreatetruecolor($targetWidth, $targetHeight);
         // latar putih agar alpha PNG tidak menjadi hitam
-        imagefilledrectangle($target, 0, 0, $w, $h, imagecolorallocate($target, 255, 255, 255));
-        imagecopy($target, $source, 0, 0, 0, 0, $w, $h);
+        imagefilledrectangle($target, 0, 0, $targetWidth, $targetHeight, imagecolorallocate($target, 255, 255, 255));
+        if ($maxDimension === null) {
+            imagecopy($target, $source, 0, 0, 0, 0, $w, $h);
+        } else {
+            imagecopyresampled($target, $source, 0, 0, 0, 0, $targetWidth, $targetHeight, $w, $h);
+        }
 
         $name = $prefix . '_' . Str::random(8) . '.webp';
         $path = $dir . '/' . $name;
         if (! @imagewebp($target, $path, 85)) {
+            imagedestroy($target);
+            imagedestroy($source);
             return null;
         }
 

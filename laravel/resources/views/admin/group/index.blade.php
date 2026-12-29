@@ -12,6 +12,32 @@
 
 <div class="panel">
   <div class="panel-head">
+    <div><h2>Akses Menu per User</h2><p>Pilih user untuk mengatur menu individual. Menu Admin dan Super Admin tetap mengikuti level akun.</p></div>
+  </div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th scope="col">No</th><th scope="col">Nama User</th><th scope="col">Identitas</th><th scope="col">Role Akun</th><th scope="col">Aksi</th></tr>
+      </thead>
+      <tbody>
+        @forelse ($accessUsers as $index => $user)
+          <tr>
+            <td>{{ $index + 1 }}</td>
+            <td><strong>{{ $user->full_name }}</strong></td>
+            <td class="mono">{{ $user->identifier }}</td>
+            <td><span class="pill pill-blue">{{ $user->role }}</span></td>
+            <td><a href="{{ route('admin.group.user.menus', $user->id) }}" class="btn btn-primary btn-xs">Atur Menu</a></td>
+          </tr>
+        @empty
+          <tr><td colspan="5" class="empty-cell">Belum ada user aktif.</td></tr>
+        @endforelse
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-head">
     <div><h2>Daftar Grup</h2><p>{{ $groups->total() }} grup.</p></div>
   </div>
   <div class="table-wrap"><table class="table">

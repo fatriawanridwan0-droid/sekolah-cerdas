@@ -21,7 +21,7 @@ class User extends Authenticatable
 
     protected $fillable = [
         'identifier', 'full_name', 'email', 'password_hash', 'role',
-        'class_id', 'is_active', 'must_change_password',
+        'class_id', 'is_active', 'must_change_password', 'avatar_path',
     ];
 
     // Kolom password pada skema lama adalah password_hash (bcrypt dari Node).

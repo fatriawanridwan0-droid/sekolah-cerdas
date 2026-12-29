@@ -40,6 +40,7 @@ class MenuController extends Controller
             'parent_id' => $validated['parent_id'] ?? null,
             'sort_order' => (int) ($validated['sort_order'] ?? 0),
             'is_active' => $request->boolean('is_active', true),
+            'required_level' => $this->requiredLevelForKey($validated['key_code']),
             'created_at' => now(),
             'updated_at' => now(),
         ]);
@@ -91,6 +92,7 @@ class MenuController extends Controller
             'parent_id' => $validated['parent_id'] ?? null,
             'sort_order' => (int) ($validated['sort_order'] ?? 0),
             'is_active' => $request->boolean('is_active', false),
+            'required_level' => $this->requiredLevelForKey($validated['key_code']),
             'updated_at' => now(),
         ]);
 
@@ -116,5 +118,22 @@ class MenuController extends Controller
         Audit::log($request, 'admin.menu_deleted', 'menu', $id, []);
 
         return redirect()->route('admin.menu')->with('flash', ['type' => 'success', 'message' => 'Menu berhasil dihapus.']);
+    }
+
+    private function requiredLevelForKey(string $keyCode): ?string
+    {
+        if ($keyCode === 'admin.queue-settings') {
+            return 'super_admin';
+        }
+        if (str_starts_with($keyCode, 'admin.')) {
+            return 'admin';
+        }
+        if (str_starts_with($keyCode, 'teacher.')) {
+            return 'teacher';
+        }
+        if (str_starts_with($keyCode, 'student.')) {
+            return 'student';
+        }
+        return null;
     }
 }

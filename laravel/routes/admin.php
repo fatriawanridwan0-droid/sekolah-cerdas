@@ -76,6 +76,7 @@ Route::middleware(['auth', 'role:admin', 'permission:admin.access'])->prefix('ad
 
     Route::get('/school-organizations', [SchoolOrganizationController::class, 'index']);
     Route::post('/school-organizations', [SchoolOrganizationController::class, 'store']);
+    Route::get('/school-organizations/{id}/documents/{documentId}', [SchoolOrganizationController::class, 'downloadDocument'])->name('admin.school-organizations.documents.show');
     Route::post('/school-organizations/{id}/toggle', [SchoolOrganizationController::class, 'toggle']);
     Route::post('/school-organizations/enrollments/{id}', [SchoolOrganizationController::class, 'reviewEnrollment']);
     Route::get('/school-organizations/roster', [SchoolOrganizationController::class, 'roster']);
@@ -125,7 +126,7 @@ Route::middleware(['auth', 'role:admin', 'permission:admin.access'])->prefix('ad
         Route::get('/sekolah/{id}/edit', [SekolahController::class, 'edit'])->name('admin.sekolah.edit');
         Route::put('/sekolah/{id}', [SekolahController::class, 'update'])->name('admin.sekolah.update');
         Route::delete('/sekolah/{id}', [SekolahController::class, 'destroy'])->name('admin.sekolah.destroy');
-        Route::get('/sekolah/media/{filename}', [SekolahController::class, 'media'])->name('admin.sekolah.media');
+        Route::get('/sekolah/media', [SekolahController::class, 'media'])->name('admin.sekolah.media');
     });
 
     // Pengaturan Antrean & OCR: khusus Super Admin (dicek di controller, menu hanya tampil untuk Super Admin)
@@ -162,6 +163,8 @@ Route::middleware(['auth', 'role:admin', 'permission:admin.access'])->prefix('ad
     Route::middleware('permission:group.members.manage')->group(function () {
         Route::get('/group/{id}/users', [GroupController::class, 'users'])->name('admin.group.users');
         Route::post('/group/{id}/users', [GroupController::class, 'syncUsers'])->name('admin.group.users.sync');
+        Route::get('/group/users/{id}/menus', [GroupController::class, 'userMenus'])->name('admin.group.user.menus');
+        Route::post('/group/users/{id}/menus', [GroupController::class, 'syncUserMenus'])->name('admin.group.user.menus.sync');
         Route::delete('/group/{id}', [GroupController::class, 'destroy'])->name('admin.group.destroy');
     });
     Route::middleware('permission:menu.view,menu.manage')->group(function () {

@@ -8,11 +8,17 @@ use Illuminate\Support\Facades\DB;
 use App\Support\Audit;
 
 class GroupController extends Controller
-{
+{git 
     public function index()
     {
         $groups = DB::table('groups')->orderBy('id', 'desc')->paginate(10);
-        return view('admin.group.index', compact('groups'));
+        $accessUsers = DB::table('users')
+            ->where('is_active', 1)
+            ->orderBy('full_name')
+            ->limit(500)
+            ->get(['id', 'identifier', 'full_name', 'role']);
+
+        return view('admin.group.index', compact('groups', 'accessUsers'));
     }
 
     public function create()
@@ -111,7 +117,12 @@ class GroupController extends Controller
         $group = DB::table('groups')->find((int) $id);
         abort_if(! $group, 404, 'Group tidak ditemukan.');
         $menuIds = array_map('intval', (array) $request->input('menu_ids', []));
-        $validIds = DB::table('menus')->whereIn('id', $menuIds)->pluck('id')->map(fn ($v) => (int) $v)->all();
+        $validIds = DB::table('menus')
+            ->whereIn('id', $menuIds)
+            ->whereNull('required_level')
+            ->pluck('id')
+            ->map(fn ($v) => (int) $v)
+            ->all();
 
         DB::transaction(function () use ($id, $validIds) {
             DB::table('group_menu')->where('group_id', $id)->delete();
@@ -129,6 +140,49 @@ class GroupController extends Controller
         Audit::log($request, 'admin.group_menus_synced', 'group', $id, ['menu_count' => count($validIds)]);
 
         return redirect()->route('admin.group.menus', $id)->with('flash', ['type' => 'success', 'message' => 'Menu group berhasil diperbarui.']);
+    }
+
+    public function userMenus($id)
+    {
+        $user = DB::table('users')->where('id', (int) $id)->first();
+        abort_if(! $user, 404, 'User tidak ditemukan.');
+        $menus = DB::table('menus')
+            ->where('is_active', 1)
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get();
+        $assigned = DB::table('user_menu')
+            ->where('user_id', $id)
+            ->get(['menu_id', 'can_view'])
+            ->mapWithKeys(fn ($row) => [(int) $row->menu_id => (bool) $row->can_view]);
+
+        return view('admin.group.user-menus', compact('user', 'menus', 'assigned'));
+    }
+
+    public function syncUserMenus(Request $request, $id)
+    {
+        $user = DB::table('users')->where('id', (int) $id)->first();
+        abort_if(! $user, 404, 'User tidak ditemukan.');
+        $allowedIds = DB::table('menus')->where('is_active', 1)->whereNull('required_level')->pluck('id')->all();
+        $menuIds = array_map('intval', (array) $request->input('menu_ids', []));
+        $menuIds = array_values(array_unique(array_intersect($allowedIds, $menuIds)));
+
+        DB::transaction(function () use ($id, $menuIds) {
+            DB::table('user_menu')->where('user_id', $id)->delete();
+            foreach ($menuIds as $menuId) {
+                DB::table('user_menu')->insert([
+                    'user_id' => $id,
+                    'menu_id' => $menuId,
+                    'can_view' => 1,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            }
+        });
+
+        Audit::log($request, 'admin.user_menus_synced', 'user', $id, ['menu_count' => count($menuIds)]);
+
+        return redirect()->route('admin.group.user.menus', $id)->with('flash', ['type' => 'success', 'message' => 'Akses menu user berhasil diperbarui.']);
     }
 
     public function users($id)

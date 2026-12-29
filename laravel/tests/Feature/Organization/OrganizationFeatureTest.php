@@ -10,6 +10,8 @@ use App\Models\Organization\Election;
 use App\Models\Organization\OrganizationMembership;
 use App\Support\OrgService;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 
 class OrganizationFeatureTest extends TestCase
 {
@@ -38,6 +40,55 @@ class OrganizationFeatureTest extends TestCase
             ->get('/admin/organization')
             ->assertStatus(200)
             ->assertSee('Organisasi Kelas');
+    }
+
+    public function test_admin_can_create_school_organization_with_supporting_document()
+    {
+        Storage::fake('local');
+
+        $this->actingAs($this->admin)
+            ->post('/admin/school-organizations', [
+                'name' => 'Klub Literasi',
+                'organization_type' => 'Organisasi sekolah',
+                'organization_field' => 'Literasi',
+                'description' => 'Kegiatan membaca dan menulis.',
+                'founded_on' => '2025-01-15',
+                'activity_location' => 'Perpustakaan sekolah',
+                'responsible_person' => 'Ayu Pratama',
+                'responsible_phone' => '081234567890',
+                'contact_email' => 'literasi@example.test',
+                'estimated_members' => 24,
+                'documents' => [UploadedFile::fake()->createWithContent('pedoman.txt', 'Panduan organisasi')],
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('flash.type', 'success');
+
+        $organization = DB::table('school_organizations')->where('name', 'Klub Literasi')->first();
+        $document = DB::table('school_organization_documents')->where('organization_id', $organization->id)->first();
+
+        $this->assertSame('Ayu Pratama', $organization->responsible_person);
+        $this->assertSame(24, (int) $organization->estimated_members);
+        Storage::disk('local')->assertExists($document->storage_path);
+
+        $this->actingAs($this->admin)
+            ->get("/admin/school-organizations/{$organization->id}/documents/{$document->id}")
+            ->assertDownload('pedoman.txt');
+    }
+
+    public function test_school_organization_requires_type_and_responsible_contact()
+    {
+        $this->actingAs($this->admin)
+            ->post('/admin/school-organizations', ['name' => 'Klub Debat'])
+            ->assertSessionHasErrors(['organization_type', 'responsible_person', 'responsible_phone']);
+    }
+
+    public function test_school_organization_creation_form_is_collapsed_by_default()
+    {
+        $this->actingAs($this->admin)
+            ->get('/admin/school-organizations')
+            ->assertOk()
+            ->assertSee('<details class="organization-create-disclosure"', false)
+            ->assertDontSee('<details class="organization-create-disclosure" open', false);
     }
 
     /** Tes: Teacher dapat melihat daftar organisasi */

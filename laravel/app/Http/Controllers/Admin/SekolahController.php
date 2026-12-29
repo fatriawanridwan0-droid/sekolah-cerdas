@@ -22,10 +22,11 @@ class SekolahController extends Controller
         return view('admin.sekolah.form', ['sekolah' => null]);
     }
 
-    /** Serves uploaded image files (webp) dari storage/app/sekolah_media untuk preview di form. */
-    public function media(string $filename)
+    /** Serves uploaded image files from storage/app/sekolah_media for form previews. */
+    public function media(Request $request)
     {
-        if (! preg_match('/^[A-Za-z0-9._-]+\.(webp|png|jpe?g|gif)$/i', $filename)) {
+        $filename = $request->query('file');
+        if (! is_string($filename) || ! preg_match('/^[A-Za-z0-9._-]+\.(webp|png|jpe?g|gif)$/i', $filename)) {
             abort(404);
         }
         $path = storage_path('app/sekolah_media/' . $filename);

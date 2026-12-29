@@ -6,6 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Support\Audit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use RuntimeException;
+use Throwable;
 
 class SchoolOrganizationController extends Controller
 {
@@ -17,9 +22,20 @@ class SchoolOrganizationController extends Controller
             })
             ->select('o.*')
             ->selectRaw('COUNT(m.id) as member_count')
+            ->selectSub(
+                DB::table('school_organization_documents as d')
+                    ->selectRaw('COUNT(*)')
+                    ->whereColumn('d.organization_id', 'o.id'),
+                'document_count'
+            )
             ->groupBy('o.id')
             ->orderBy('o.name')
             ->get();
+        $documentsByOrganization = DB::table('school_organization_documents')
+            ->whereIn('organization_id', $organizations->pluck('id'))
+            ->orderByDesc('created_at')
+            ->get()
+            ->groupBy('organization_id');
         $pending = DB::table('school_organization_memberships as m')
             ->join('school_organizations as o', 'o.id', '=', 'm.organization_id')
             ->join('users as u', 'u.id', '=', 'm.student_id')
@@ -28,7 +44,7 @@ class SchoolOrganizationController extends Controller
             ->orderBy('m.created_at')
             ->get();
 
-        return view('admin.school-organizations', compact('organizations', 'pending'));
+        return view('admin.school-organizations', compact('organizations', 'documentsByOrganization', 'pending'));
     }
 
     public function roster()
@@ -49,23 +65,113 @@ class SchoolOrganizationController extends Controller
 
     public function store(Request $request)
     {
+        $nullableTextFields = ['organization_field', 'description', 'activity_location', 'contact_email'];
+        foreach (['name', 'organization_type', 'organization_field', 'description', 'activity_location', 'responsible_person', 'responsible_phone', 'contact_email'] as $field) {
+            $value = $request->input($field);
+            if (is_string($value)) {
+                $value = trim($value);
+                $request->merge([$field => $value === '' && in_array($field, $nullableTextFields, true) ? null : $value]);
+            }
+        }
+
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120', 'unique:school_organizations,name'],
+            'organization_type' => ['required', 'string', 'max:100'],
+            'organization_field' => ['nullable', 'string', 'max:120'],
             'description' => ['nullable', 'string', 'max:2000'],
-        ]);
-        $id = DB::table('school_organizations')->insertGetId([
-            'tenant_id' => 1,
-            'name' => trim($data['name']),
-            'description' => $data['description'] ?? null,
-            'is_active' => true,
-            'created_by' => $request->user()->id,
-            'created_at' => now(),
-            'updated_at' => now(),
+            'founded_on' => ['nullable', 'date', 'before_or_equal:today'],
+            'activity_location' => ['nullable', 'string', 'max:1000'],
+            'responsible_person' => ['required', 'string', 'max:150'],
+            'responsible_phone' => ['required', 'string', 'max:30'],
+            'contact_email' => ['nullable', 'email', 'max:190'],
+            'estimated_members' => ['nullable', 'integer', 'min:0', 'max:1000000'],
+            'documents' => ['nullable', 'array', 'max:5'],
+            'documents.*' => ['file', 'max:10240', 'mimes:pdf,doc,docx,xls,xlsx,ppt,pptx,jpg,jpeg,png,odt,ods,odp,csv,txt'],
         ]);
 
-        Audit::log($request, 'school_organization.created', 'school_organization', $id, ['name' => $data['name']]);
+        $uploadedFiles = $request->file('documents', []);
+        $storedPaths = [];
+        try {
+            $id = DB::transaction(function () use ($data, $request, $uploadedFiles, &$storedPaths) {
+                $organizationId = DB::table('school_organizations')->insertGetId([
+                    'tenant_id' => 1,
+                    'name' => $data['name'],
+                    'organization_type' => $data['organization_type'],
+                    'organization_field' => $data['organization_field'] ?? null,
+                    'description' => $data['description'] ?? null,
+                    'founded_on' => $data['founded_on'] ?? null,
+                    'activity_location' => $data['activity_location'] ?? null,
+                    'responsible_person' => $data['responsible_person'],
+                    'responsible_phone' => $data['responsible_phone'],
+                    'contact_email' => $data['contact_email'] ?? null,
+                    'estimated_members' => $data['estimated_members'] ?? null,
+                    'is_active' => true,
+                    'created_by' => $request->user()->id,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+
+                foreach ($uploadedFiles as $file) {
+                    $storedPath = $file->storeAs(
+                        'school-organization-documents/'.$organizationId,
+                        Str::uuid().'.'.$file->extension(),
+                        'local'
+                    );
+                    if (! is_string($storedPath) || $storedPath === '') {
+                        throw new RuntimeException('Dokumen organisasi gagal disimpan.');
+                    }
+                    $storedPaths[] = $storedPath;
+
+                    $originalName = basename(str_replace('\\', '/', $file->getClientOriginalName()));
+                    $originalName = preg_replace('/[\x00-\x1F\x7F]/', '_', $originalName) ?: 'dokumen';
+                    $originalName = mb_substr($originalName, 0, 255, 'UTF-8');
+                    DB::table('school_organization_documents')->insert([
+                        'organization_id' => $organizationId,
+                        'uploaded_by' => $request->user()->id,
+                        'original_name' => $originalName,
+                        'storage_path' => $storedPath,
+                        'mime_type' => $file->getMimeType(),
+                        'size_bytes' => $file->getSize(),
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+                }
+
+                return $organizationId;
+            });
+        } catch (Throwable $exception) {
+            foreach ($storedPaths as $storedPath) {
+                if (! Storage::disk('local')->delete($storedPath)) {
+                    Log::warning('Gagal membersihkan dokumen organisasi setelah penyimpanan dibatalkan.', [
+                        'storage_path' => $storedPath,
+                    ]);
+                }
+            }
+            throw $exception;
+        }
+
+        Audit::log($request, 'school_organization.created', 'school_organization', $id, [
+            'name' => $data['name'],
+            'document_count' => count($uploadedFiles),
+        ]);
 
         return back()->with('flash', ['type' => 'success', 'message' => 'Organisasi sekolah berhasil ditambahkan.']);
+    }
+
+    public function downloadDocument($id, $documentId)
+    {
+        $document = DB::table('school_organization_documents')
+            ->where('id', (int) $documentId)
+            ->where('organization_id', (int) $id)
+            ->first();
+        if (! $document) {
+            abort(404);
+        }
+        if (! Storage::disk('local')->exists($document->storage_path)) {
+            abort(404);
+        }
+
+        return Storage::disk('local')->download($document->storage_path, $document->original_name);
     }
 
     public function toggle(Request $request, $id)

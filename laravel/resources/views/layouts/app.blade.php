@@ -6,7 +6,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/assets/styles.css?v=20261228b">
+  <link rel="stylesheet" href="/assets/styles.css?v=20261229c">
 </head>
 <body>
   <div class="ambient-bg" aria-hidden="true">
@@ -16,6 +16,11 @@
   </div>
 
   <!-- Topbar -->
+  @php
+    $schoolBrand = auth()->check()
+      ? \Illuminate\Support\Facades\DB::table('sekolah')->where('is_active', 1)->orderByDesc('id')->first()
+      : null;
+  @endphp
   <header class="topbar">
     <div style="display:flex;align-items:center;gap:10px;">
       @auth
@@ -25,11 +30,45 @@
         </button>
         @endif
       @endauth
-      <a class="brand" href="/"><span class="brand-mark">SC</span><span><strong>Sekolah Cerdas</strong><small>Sistem Informasi Akademik dan Kesiswaan</small></span></a>
+      <a class="brand" href="/">
+        @if($schoolBrand && $schoolBrand->icon)
+          <img class="brand-mark brand-mark-image" src="{{ route('school.logo', ['v' => $schoolBrand->icon]) }}" alt="" width="42" height="42">
+        @else
+          <span class="brand-mark">SC</span>
+        @endif
+        <span class="brand-copy">
+          <strong>{{ $schoolBrand->nama_sekolah ?? config('app.name') }}</strong>
+          <small>{{ $schoolBrand->lokasi ?? 'Sistem Informasi Akademik dan Kesiswaan' }}</small>
+        </span>
+      </a>
     </div>
     @auth
     @php($u = auth()->user())
     @php($unreadNotifCount = \Illuminate\Support\Facades\DB::table('notifications')->where('user_id', $u->id)->where('is_read', 0)->count())
+    @php($personProfile = \Illuminate\Support\Facades\DB::table('person_profiles')->where('user_id', $u->id)->first())
+    @php($profilePhone = $personProfile->phone ?? $u->phone)
+    @php($isTeacherProfession = $u->role === 'teacher' || \Illuminate\Support\Facades\DB::table('user_professions as up')->join('professions as p', 'p.id', '=', 'up.profession_id')->where('up.user_id', $u->id)->where('up.is_active', 1)->where(function ($query) { $query->where('p.code', 'guru')->orWhereRaw('LOWER(p.name) = ?', ['guru']); })->exists())
+    @php($missingProfileFields = array_keys(array_filter([
+      'nama' => $u->full_name,
+      'email' => $u->email,
+      'telepon' => $profilePhone,
+      'username' => $u->username,
+      'foto profil' => $u->avatar_path,
+    ], fn ($value) => blank($value))))
+    @php($celebration = \App\Support\IndonesiaCalendar::celebrationFor(now('Asia/Jakarta')))
+    @if($missingProfileFields)
+      <div class="profile-reminder" id="profileReminder" data-event="{{ $celebration['theme'] ?? 'default' }}" data-profession="{{ $isTeacherProfession ? 'guru' : 'lainnya' }}" aria-label="Pengingat kelengkapan profil">
+        <div class="profile-reminder-window">
+          <p class="profile-reminder-message" id="profileReminderMessage">
+            @if($celebration)
+              {{ $celebration['name'] }}: lengkapi profil Anda ({{ implode(', ', $missingProfileFields) }}). Klik nama atau foto profil untuk memperbarui.
+            @else
+              Lengkapi profil Anda ({{ implode(', ', $missingProfileFields) }}). Klik nama atau foto profil untuk memperbarui.
+            @endif
+          </p>
+        </div>
+      </div>
+    @endif
     <div class="topbar-right">
       <div class="notif-wrap" id="notifWrap">
         <button type="button" class="notif-bell" aria-label="Notifikasi" id="notifBell" aria-haspopup="true" aria-expanded="false">
@@ -37,15 +76,137 @@
           <span class="notif-badge" id="notifBadge" @if($unreadNotifCount <= 0) style="display:none;" @endif>{{ $unreadNotifCount > 99 ? '99+' : $unreadNotifCount }}</span>
         </button>
       </div>
-      <div class="user-chip">
-        <span class="avatar">{{ strtoupper(substr($u->full_name, 0, 1)) }}</span>
+      <button type="button" class="user-chip" id="profileOpenButton" aria-haspopup="dialog" aria-controls="accountProfileDialog" aria-label="Lihat dan edit profil {{ $u->full_name }}">
+        @if($u->avatar_path)
+          <img class="avatar avatar-image" src="{{ route('account.avatar', ['v' => $u->avatar_path]) }}" alt="" width="34" height="34">
+        @else
+          <span class="avatar">{{ strtoupper(substr($u->full_name, 0, 1)) }}</span>
+        @endif
         @php($displayRole = ($u->role === 'teacher' && ! \Illuminate\Support\Facades\Gate::forUser($u)->allows('teacher.access')) ? (\Illuminate\Support\Facades\DB::table('roles as r')->join('user_roles as ur', 'ur.role_id', '=', 'r.id')->where('ur.user_id', $u->id)->whereIn('r.code', ['pustakawan', 'kepala_perpustakaan'])->value('r.name') ?: 'Staf') : (['admin' => 'Admin', 'teacher' => 'Guru', 'student' => 'Siswa'][$u->role] ?? $u->role))
         <span><b>{{ $u->full_name }}</b><small>{{ $displayRole }}</small></span>
-      </div>
+      </button>
       <form method="post" action="/logout">@csrf<button class="btn btn-ghost btn-sm" type="submit">Keluar</button></form>
     </div>
     @endauth
   </header>
+  @auth
+  <dialog class="profile-dialog" id="accountProfileDialog" aria-labelledby="accountProfileTitle">
+    <div class="profile-dialog-content">
+      <div class="profile-dialog-head">
+        <div>
+          <h2 id="accountProfileTitle">Profil Saya</h2>
+          <p>Data pribadi dan kontak dapat diperbarui. Identitas akun, role, kelas, profesi, dan data khusus pegawai/siswa hanya dapat dilihat.</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="profileCloseButton" aria-label="Tutup profil">Tutup</button>
+      </div>
+
+      <section class="profile-details" aria-labelledby="profileDetailsTitle">
+        <h3 id="profileDetailsTitle">Seluruh data akun dan profil</h3>
+        <p class="profile-details-note">Kata sandi dan metadata internal sistem tidak ditampilkan.</p>
+        <p class="profile-details-status" id="profileDetailsStatus" role="status">Memuat data lengkap...</p>
+        <div class="profile-details-content" id="profileDetailsContent" data-url="{{ route('account.profile.details') }}"></div>
+      </section>
+
+      @if($errors->profile->any())
+        <div class="profile-form-error" role="alert">{{ $errors->profile->first() }}</div>
+      @endif
+
+      <form method="post" action="{{ route('account.profile.update') }}" enctype="multipart/form-data" class="profile-form">
+        @csrf
+        <div class="profile-form-grid">
+          <label>Nama lengkap
+            <input type="text" name="full_name" value="{{ old('full_name', $u->full_name) }}" maxlength="150" autocomplete="name" required>
+          </label>
+          <label>Username
+            <input type="text" name="username" value="{{ old('username', $u->username) }}" maxlength="100" autocomplete="username" required>
+          </label>
+          <label>Email
+            <input type="email" name="email" value="{{ old('email', $u->email) }}" maxlength="190" autocomplete="email">
+          </label>
+          <label>Telepon
+            <input type="tel" name="phone" value="{{ old('phone', $profilePhone) }}" maxlength="30" autocomplete="tel">
+          </label>
+        </div>
+
+        <div class="profile-form-subheading">
+          <h3>Data pribadi</h3>
+          <p>Perbarui identitas dan alamat pribadi yang tersimpan di profil Anda.</p>
+        </div>
+        <div class="profile-form-grid">
+          <label>NIK
+            <input type="text" name="nik" value="{{ old('nik', $personProfile->nik ?? '') }}" maxlength="30">
+          </label>
+          <label>Jenis kelamin
+            <select name="gender">
+              <option value="">Pilih jenis kelamin</option>
+              <option value="L" @selected(old('gender', $personProfile->gender ?? '') === 'L')>Laki-laki</option>
+              <option value="P" @selected(old('gender', $personProfile->gender ?? '') === 'P')>Perempuan</option>
+            </select>
+          </label>
+          <label>Tempat lahir
+            <input type="text" name="birth_place" value="{{ old('birth_place', $personProfile->birth_place ?? '') }}" maxlength="100" autocomplete="address-level2">
+          </label>
+          <label>Tanggal lahir
+            <input type="date" name="birth_date" value="{{ old('birth_date', $personProfile->birth_date ?? '') }}" autocomplete="bday">
+          </label>
+          <label>Agama
+            <input type="text" name="religion" value="{{ old('religion', $personProfile->religion ?? '') }}" maxlength="50">
+          </label>
+          <label>Kewarganegaraan
+            <select name="citizenship">
+              <option value="WNI" @selected(old('citizenship', $personProfile->citizenship ?? 'WNI') === 'WNI')>WNI</option>
+              <option value="WNA" @selected(old('citizenship', $personProfile->citizenship ?? 'WNI') === 'WNA')>WNA</option>
+            </select>
+          </label>
+          <label>Suku
+            <input type="text" name="ethnicity" value="{{ old('ethnicity', $personProfile->ethnicity ?? '') }}" maxlength="50">
+          </label>
+          <label>Alamat
+            <input type="text" name="address" value="{{ old('address', $personProfile->address ?? '') }}" maxlength="255" autocomplete="street-address">
+          </label>
+          <label>RT
+            <input type="text" name="rt" value="{{ old('rt', $personProfile->rt ?? '') }}" maxlength="10">
+          </label>
+          <label>RW
+            <input type="text" name="rw" value="{{ old('rw', $personProfile->rw ?? '') }}" maxlength="10">
+          </label>
+          <label>Kelurahan/Desa
+            <input type="text" name="kelurahan" value="{{ old('kelurahan', $personProfile->kelurahan ?? '') }}" maxlength="100" autocomplete="address-level3">
+          </label>
+          <label>Kecamatan
+            <input type="text" name="kecamatan" value="{{ old('kecamatan', $personProfile->kecamatan ?? '') }}" maxlength="100">
+          </label>
+          <label>Kabupaten/Kota
+            <input type="text" name="kabupaten_kota" value="{{ old('kabupaten_kota', $personProfile->kabupaten_kota ?? '') }}" maxlength="100" autocomplete="address-level2">
+          </label>
+          <label>Provinsi
+            <input type="text" name="provinsi" value="{{ old('provinsi', $personProfile->provinsi ?? '') }}" maxlength="100" autocomplete="address-level1">
+          </label>
+          <label>Kode pos
+            <input type="text" name="postal_code" value="{{ old('postal_code', $personProfile->postal_code ?? '') }}" maxlength="10" autocomplete="postal-code">
+          </label>
+        </div>
+
+        <div class="profile-photo-row">
+          <div class="profile-avatar-preview">
+            <span id="profileAvatarPlaceholder" @if($u->avatar_path) hidden @endif>{{ strtoupper(substr($u->full_name, 0, 1)) }}</span>
+            <img id="profileAvatarPreview" @if(!$u->avatar_path) hidden @endif src="{{ $u->avatar_path ? route('account.avatar', ['v' => $u->avatar_path]) : '' }}" alt="Pratinjau foto profil" width="96" height="96">
+          </div>
+          <div>
+            <label for="profileAvatarInput">Foto profil</label>
+            <input type="file" id="profileAvatarInput" name="avatar" accept="image/jpeg,image/png,image/gif,image/webp,image/bmp" aria-describedby="profileAvatarHelp">
+            <small id="profileAvatarHelp">Gambar JPEG, PNG, GIF, WebP, atau BMP; maks. 5 MB. Foto akan dikompres ke WebP saat disimpan.</small>
+          </div>
+        </div>
+
+        <div class="profile-form-actions">
+          <button type="submit" class="btn btn-primary">Simpan Profil</button>
+          <button type="button" class="btn btn-ghost" id="profileCancelButton">Batal</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+  @endauth
 
   <!-- Sidebar -->
   <div class="app-shell">
@@ -437,6 +598,139 @@
   })();
   </script>
   @endif
+  <script>
+  (function(){
+    var trigger = document.getElementById('profileOpenButton');
+    var dialog = document.getElementById('accountProfileDialog');
+    var closeButton = document.getElementById('profileCloseButton');
+    var cancelButton = document.getElementById('profileCancelButton');
+    if (trigger && dialog) {
+      trigger.addEventListener('click', function(){ dialog.showModal(); });
+      [closeButton, cancelButton].forEach(function(button){
+        if (button) button.addEventListener('click', function(){ dialog.close(); });
+      });
+
+      var fileInput = document.getElementById('profileAvatarInput');
+      var preview = document.getElementById('profileAvatarPreview');
+      var placeholder = document.getElementById('profileAvatarPlaceholder');
+      var initialPreview = preview ? preview.getAttribute('src') : '';
+      var previewWasHidden = preview ? preview.hidden : true;
+      var objectUrl = null;
+      if (fileInput && preview && placeholder) {
+        fileInput.addEventListener('change', function(){
+          var file = fileInput.files && fileInput.files[0];
+          if (!file) return;
+          if (objectUrl) URL.revokeObjectURL(objectUrl);
+          objectUrl = URL.createObjectURL(file);
+          preview.src = objectUrl;
+          preview.hidden = false;
+          placeholder.hidden = true;
+        });
+        dialog.addEventListener('close', function(){
+          if (objectUrl) {
+            URL.revokeObjectURL(objectUrl);
+            objectUrl = null;
+          }
+          preview.src = initialPreview;
+          preview.hidden = previewWasHidden;
+          placeholder.hidden = !previewWasHidden;
+          fileInput.value = '';
+        });
+      }
+
+      @if($errors->profile->any())
+        dialog.showModal();
+      @endif
+    }
+
+    var reminder = document.getElementById('profileReminder');
+    var message = document.getElementById('profileReminderMessage');
+    if (trigger && dialog) {
+      var detailsStatus = document.getElementById('profileDetailsStatus');
+      var detailsContent = document.getElementById('profileDetailsContent');
+      var detailsLoaded = false;
+
+      function renderProfileDetails(sections) {
+        detailsContent.replaceChildren();
+        sections.forEach(function(sectionData){
+          var section = document.createElement('section');
+          section.className = 'profile-detail-section';
+          var heading = document.createElement('h4');
+          heading.textContent = sectionData.title;
+          var list = document.createElement('dl');
+          list.className = 'profile-detail-list';
+          sectionData.fields.forEach(function(fieldData){
+            var item = document.createElement('div');
+            var term = document.createElement('dt');
+            var value = document.createElement('dd');
+            term.textContent = fieldData.label;
+            value.textContent = fieldData.value;
+            item.append(term, value);
+            list.append(item);
+          });
+          section.append(heading, list);
+          detailsContent.append(section);
+        });
+        detailsStatus.textContent = '';
+      }
+
+      function loadProfileDetails() {
+        if (!detailsContent || detailsLoaded) return;
+        detailsStatus.textContent = 'Memuat data lengkap...';
+        fetch(detailsContent.getAttribute('data-url'), {
+          headers: { 'Accept': 'application/json' }
+        }).then(function(response){
+          if (!response.ok) throw new Error('HTTP ' + response.status);
+          return response.json();
+        }).then(function(payload){
+          if (!Array.isArray(payload.sections)) throw new Error('Respons data profil tidak valid.');
+          renderProfileDetails(payload.sections);
+          detailsLoaded = true;
+        }).catch(function(error){
+          console.error('Gagal memuat data profil.', error);
+          detailsStatus.textContent = 'Data lengkap gagal dimuat. Periksa koneksi lalu coba lagi.';
+          var retry = document.createElement('button');
+          retry.type = 'button';
+          retry.className = 'btn btn-ghost btn-sm';
+          retry.textContent = 'Coba lagi';
+          retry.addEventListener('click', loadProfileDetails, { once: true });
+          detailsContent.replaceChildren(retry);
+        });
+      }
+
+      trigger.addEventListener('click', loadProfileDetails);
+      if (dialog.open) loadProfileDetails();
+    }
+
+    if (!reminder || !message) return;
+
+    var motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    var animation = null;
+    var hideTimer = null;
+    function hideReminder() {
+      reminder.hidden = true;
+    }
+    function showReminderOnce() {
+      if (reminder.hidden) return;
+      if (animation) animation.cancel();
+      if (hideTimer) window.clearTimeout(hideTimer);
+      if (motionPreference.matches) {
+        message.style.transform = 'none';
+        hideTimer = window.setTimeout(hideReminder, 10000);
+        return;
+      }
+      animation = message.animate(
+        [{ transform: 'translateX(100%)' }, { transform: 'translateX(-100%)' }],
+        { duration: 10000, easing: 'linear' }
+      );
+      animation.addEventListener('finish', hideReminder, { once: true });
+    }
+    showReminderOnce();
+    motionPreference.addEventListener('change', function(){
+      showReminderOnce();
+    });
+  })();
+  </script>
   @endauth
 </body>
 </html>

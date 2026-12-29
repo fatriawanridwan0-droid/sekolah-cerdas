@@ -5,10 +5,17 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\Shared\FileController;
 use App\Http\Controllers\Shared\GuideController;
 use App\Http\Controllers\Shared\ImpersonationController;
+use App\Http\Controllers\Shared\AccountProfileController;
+use App\Http\Controllers\Shared\SchoolBrandController;
 use App\Http\Controllers\StudentReports\StudentReportController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth')->group(function () {
+    Route::get('/school-logo', [SchoolBrandController::class, 'logo'])->name('school.logo');
+    Route::get('/account/profile/details', [AccountProfileController::class, 'details'])->name('account.profile.details');
+    Route::get('/account/avatar', [AccountProfileController::class, 'avatar'])->name('account.avatar');
+    Route::post('/account/profile', [AccountProfileController::class, 'update'])->name('account.profile.update');
+
     Route::get('/account/change-password', [AccountController::class, 'show']);
     Route::post('/account/change-password', [AccountController::class, 'update']);
 

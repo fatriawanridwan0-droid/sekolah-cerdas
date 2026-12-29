@@ -20,6 +20,16 @@
             <div class="card-body">
                 <p class="text-muted">Centang menu yang boleh tampil untuk group ini (Lapis 3). Izin aksi tetap dikontrol Lapis 2.</p>
                 @forelse ($menus as $m)
+                    @if(!is_null($m->required_level))
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" disabled>
+                            <label class="form-check-label">
+                                <code>{{ $m->key_code }}</code> — {{ $m->label }}
+                                <span class="badge bg-secondary">{{ $m->required_level === 'super_admin' ? 'Hanya Super Admin' : 'Otomatis sesuai level' }}</span>
+                            </label>
+                        </div>
+                        @continue
+                    @endif
                     <div class="form-check mb-2">
                         <input class="form-check-input" type="checkbox" name="menu_ids[]" value="{{ $m->id }}" id="menu_{{ $m->id }}"
                             {{ in_array((int) $m->id, $assigned, true) ? 'checked' : '' }}>

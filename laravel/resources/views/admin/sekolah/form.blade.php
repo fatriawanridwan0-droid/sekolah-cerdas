@@ -42,7 +42,7 @@
                             <small class="text-muted">Upload gambar (otomatis disimpan sebagai WebP, maks 2 MB). Biarkan kosong untuk tidak mengubah.</small>
                             @if($sekolah && $sekolah->kop_surat_besar)
                                 <div class="mt-2">
-                                    <img src="{{ route('admin.sekolah.media', basename($sekolah->kop_surat_besar)) }}" alt="Preview Kop Surat Besar" style="max-height:60px;max-width:220px;">
+                                    <img src="{{ route('admin.sekolah.media', ['file' => basename($sekolah->kop_surat_besar)]) }}" alt="Preview Kop Surat Besar" style="max-height:60px;max-width:220px;">
                                     <div class="small muted">File saat ini: {{ $sekolah->kop_surat_besar }}</div>
                                 </div>
                             @endif
@@ -54,7 +54,7 @@
                             <small class="text-muted">Upload gambar (otomatis disimpan sebagai WebP, maks 2 MB). Biarkan kosong untuk tidak mengubah.</small>
                             @if($sekolah && $sekolah->kop_surat_kecil)
                                 <div class="mt-2">
-                                    <img src="{{ route('admin.sekolah.media', basename($sekolah->kop_surat_kecil)) }}" alt="Preview Kop Surat Kecil" style="max-height:60px;max-width:220px;">
+                                    <img src="{{ route('admin.sekolah.media', ['file' => basename($sekolah->kop_surat_kecil)]) }}" alt="Preview Kop Surat Kecil" style="max-height:60px;max-width:220px;">
                                     <div class="small muted">File saat ini: {{ $sekolah->kop_surat_kecil }}</div>
                                 </div>
                             @endif
@@ -66,7 +66,7 @@
                             <small class="text-muted">Upload gambar (otomatis disimpan sebagai WebP, maks 2 MB). Biarkan kosong untuk tidak mengubah.</small>
                             @if($sekolah && $sekolah->icon)
                                 <div class="mt-2">
-                                    <img src="{{ route('admin.sekolah.media', basename($sekolah->icon)) }}" alt="Preview Icon" style="max-height:60px;max-width:220px;">
+                                    <img src="{{ route('admin.sekolah.media', ['file' => basename($sekolah->icon)]) }}" alt="Preview Icon" style="max-height:60px;max-width:220px;">
                                     <div class="small muted">File saat ini: {{ $sekolah->icon }}</div>
                                 </div>
                             @endif
@@ -78,7 +78,7 @@
                             <small class="text-muted">Upload gambar (otomatis disimpan sebagai WebP, maks 2 MB). Biarkan kosong untuk tidak mengubah.</small>
                             @if($sekolah && $sekolah->vancion)
                                 <div class="mt-2">
-                                    <img src="{{ route('admin.sekolah.media', basename($sekolah->vancion)) }}" alt="Preview Vancion" style="max-height:60px;max-width:220px;">
+                                    <img src="{{ route('admin.sekolah.media', ['file' => basename($sekolah->vancion)]) }}" alt="Preview Vancion" style="max-height:60px;max-width:220px;">
                                     <div class="small muted">File saat ini: {{ $sekolah->vancion }}</div>
                                 </div>
                             @endif
