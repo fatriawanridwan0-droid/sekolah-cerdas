@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 use App\Support\Audit;
 
 class GroupController extends Controller
-{git 
+{
     public function index()
     {
         $groups = DB::table('groups')->orderBy('id', 'desc')->paginate(10);
