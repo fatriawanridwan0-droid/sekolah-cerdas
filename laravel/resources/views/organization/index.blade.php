@@ -28,24 +28,65 @@
 </div>
 @endif
 
-{{-- Pilih kelas --}}
+{{-- Pilih level & kelas (@e25, @e27) --}}
 <div class="panel">
-  <form method="get" action="{{ $basePath }}/organization" class="toolbar-form">
-    <fieldset class="grow" aria-describedby="class-selector-help">
-      <legend>Kelas yang ditampilkan</legend>
-      <div class="grid-2">
-        @foreach($classes as $c)
-          <label>
-            <input type="checkbox" name="class_ids[]" value="{{ $c->id }}" aria-describedby="class-selector-help" @checked(in_array((int) $c->id, $selectedClassIds, true))>
-            {{ $c->name }}{{ auth()->user()->role === 'admin' ? '' : (!empty($c->is_homeroom) ? ' (Wali Kelas)' : ' (Akses kolaborator)') }}
-          </label>
+  <form method="get" action="{{ $basePath }}/organization" class="toolbar-form" id="org-class-form">
+    <label>Level sekolah
+      <select name="level" id="org-level-select">
+        <option value="">Semua level</option>
+        @foreach($schoolLevels as $lv)
+          <option value="{{ $lv }}" @selected($levelFilter === $lv)>{{ $lv }}</option>
         @endforeach
-      </div>
-      <p id="class-selector-help" class="small muted">Kelas wali kelas otomatis dipilih. Pilih kelas lain yang sudah memberi akses; setiap kelas tampil sebagai panel terpisah.</p>
-    </fieldset>
-    <div class="form-actions"><button class="btn btn-primary" type="submit">Tampilkan Kelas</button></div>
+      </select>
+    </label>
+    <label class="grow">Cari kelas (minimal 3 huruf)
+      <input type="search" id="org-class-search" placeholder="Contoh: 5A atau SD" autocomplete="off">
+    </label>
+    <div class="form-actions align-end"><button class="btn btn-primary" type="submit">Tampilkan Kelas</button></div>
+  </form>
+  <form method="get" action="{{ $basePath }}/organization" id="org-class-selection-form">
+    @if($levelFilter)<input type="hidden" name="level" value="{{ $levelFilter }}">@endif
+    <label class="d-block">Kelas yang ditampilkan (multi-select, label mengikuti level sekolah)</label>
+    <select name="class_ids[]" id="org-class-select" multiple size="8" style="width:100%;max-width:520px;">
+      @foreach($classes as $c)
+        <option value="{{ $c->id }}" data-name="{{ mb_strtolower($c->level_code . ' ' . $c->name) }}" data-level="{{ $c->level_code }}"
+          @selected(in_array((int) $c->id, $selectedClassIds, true))>
+          {{ $c->level_code }} · {{ $c->name }}{{ auth()->user()->role === 'admin' ? '' : (!empty($c->is_homeroom) ? ' (Wali Kelas)' : ' (Akses kolaborator)') }}
+        </option>
+      @endforeach
+    </select>
+    <p class="small muted">Pilih level untuk menyaring kelas, atau ketik minimal 3 huruf nama/level kelas. Tahan Ctrl / Cmd untuk memilih beberapa kelas.</p>
+    <button class="btn btn-light btn-sm" type="submit">Terapkan Pilihan Kelas</button>
   </form>
 </div>
+
+@if(auth()->user()->role === 'admin')
+{{-- @e26: nonaktifkan/aktifkan jabatan per level sekolah --}}
+<div class="panel">
+  <div class="panel-head"><div><h2>Atur Jabatan per Level Sekolah</h2><p>Menonaktifkan jabatan di sini berlaku untuk seluruh kelas pada level yang dipilih dan tidak tampil di menu user.</p></div></div>
+  <form method="post" action="{{ $basePath }}/organization/positions/level-toggle" class="toolbar-form">@csrf
+    <label>Level sekolah
+      <select name="level_code" required>
+        @foreach($schoolLevels as $lv)<option value="{{ $lv }}">{{ $lv }}</option>@endforeach
+      </select>
+    </label>
+    <label class="grow">Jabatan
+      <select name="position_id" required>
+        @foreach(\Illuminate\Support\Facades\DB::table('org_positions')->orderBy('sort_order')->get() as $pos)
+          <option value="{{ $pos->id }}">{{ $pos->name }} ({{ $pos->code }})</option>
+        @endforeach
+      </select>
+    </label>
+    <label>Status
+      <select name="is_active" required>
+        <option value="0">Nonaktifkan (OFF)</option>
+        <option value="1">Aktifkan (ON)</option>
+      </select>
+    </label>
+    <div class="form-actions align-end"><button class="btn btn-primary" type="submit">Terapkan ke Level</button></div>
+  </form>
+</div>
+@endif
 
 @forelse($classPanels as $panel)
 @php
@@ -272,7 +313,7 @@
 
 @if($canManageThisClass)
 <div class="panel">
-  <div class="panel-head"><div><h2>Tetapkan Jabatan</h2><p>Pilih posisi aktif lalu siswa anggota kelas.</p></div></div>
+  <div class="panel-head"><div><h2>Tetapkan Jabatan · {{ $class->level_code }} · {{ $class->name }}</h2><p>Pilih posisi aktif lalu siswa anggota kelas. Jabatan yang dinonaktifkan admin tidak ditampilkan di menu user.</p></div></div>
   @foreach($positionRows as $pr)
     @if($pr->is_active)
       <form method="post" action="{{ $basePath }}/organization/classes/{{ $classId }}/positions/{{ $pr->position_id }}/assign" class="form-grid">@csrf
@@ -297,7 +338,7 @@
 </div>
 @endif
 <div class="panel">
-  <div class="panel-head"><div><h2>Periode Kegiatan</h2><p>{{ $periods->count() }} periode tercatat.</p></div></div>
+  <div class="panel-head"><div><h2>Periode Kegiatan</h2><p>{{ $periods->count() }} periode tercatat. Perhitungan mengikuti waktu server 00.00–23.59: otomatis aktif saat memasuki tanggal mulai dan otomatis menonaktifkan siswa dari jabatan setelah tanggal akhir.</p></div></div>
   @if($canManageThisClass)
     <form method="post" action="{{ $basePath }}/organization/periods" class="form-grid">@csrf
       <input type="hidden" name="class_id" value="{{ $classId }}">
@@ -450,6 +491,25 @@
       dialog.showModal();
     }
   });
+
+  // @e25/@e27: pencarian kelas min 3 huruf + filter level
+  var orgSearch = document.getElementById('org-class-search');
+  var orgSelect = document.getElementById('org-class-select');
+  var orgLevel = document.getElementById('org-level-select');
+  function orgApplyFilter() {
+    if (!orgSelect) return;
+    var q = orgSearch ? orgSearch.value.trim().toLowerCase() : '';
+    var lv = orgLevel ? orgLevel.value : '';
+    Array.prototype.slice.call(orgSelect.options).forEach(function (o) {
+      var hay = o.getAttribute('data-name') || '';
+      var okLv = !lv || o.getAttribute('data-level') === lv;
+      var okQ = q.length < 3 || hay.indexOf(q) !== -1;
+      o.hidden = !(okLv && okQ);
+    });
+  }
+  if (orgSearch) orgSearch.addEventListener('input', orgApplyFilter);
+  if (orgLevel) orgLevel.addEventListener('change', orgApplyFilter);
+  orgApplyFilter();
 })();
 </script>
 @endpush

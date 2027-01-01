@@ -3,22 +3,198 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Services\Access\MenuVisibilityService;
+use App\Services\Access\PermissionService;
+use App\Services\Access\LevelAccessService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use App\Support\Audit;
 
 class GroupController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
         $groups = DB::table('groups')->orderBy('id', 'desc')->paginate(10);
-        $accessUsers = DB::table('users')
+        $isSuperAdmin = app(PermissionService::class)->isSuperAdmin($request->user());
+        $groupCodes = DB::table('groups')->where('is_active', 1)->orderBy('id')->get(['code', 'nama']);
+        $groupCode = trim((string) $request->query('group_code', ''));
+
+        $userQuery = DB::table('users')->where('is_active', 1);
+        if ($isSuperAdmin && $groupCode) {
+            $userQuery->whereExists(function ($query) use ($groupCode) {
+                $query->selectRaw('1')
+                    ->from('group_user as gu')
+                    ->join('groups as g', 'g.id', '=', 'gu.group_id')
+                    ->whereColumn('gu.user_id', 'users.id')
+                    ->where('g.code', $groupCode);
+            });
+        }
+        $accessUsers = $userQuery->orderBy('full_name')->paginate(10)->withQueryString();
+
+        // Menu Individual tampil di awal saat membuka Grup
+        $menus = DB::table('menus')->where('is_active', 1)->orderBy('sort_order')->orderBy('id')->get();
+        $selectedMenuId = (int) $request->query('menu_id', 0);
+        $selectedMenu = $selectedMenuId ? $menus->firstWhere('id', $selectedMenuId) : null;
+        $menuUsers = [];
+        $candidateUsers = collect();
+        if ($selectedMenu) {
+            $menuUsers = app(MenuVisibilityService::class)->usersWithAccessTo($selectedMenu->key_code);
+            $allowedIds = array_map(fn ($row) => $row['user']->id, $menuUsers);
+            $candidateUsers = DB::table('users')
+                ->where('is_active', 1)
+                ->whereNotIn('id', $allowedIds ?: [0])
+                ->orderBy('full_name')
+                ->get(['id', 'identifier', 'full_name', 'role']);
+        }
+
+        $levels = DB::table('levels')->orderBy('id')->get(['id', 'code', 'name']);
+        $classes = DB::table('classes')->orderBy('level_id')->orderBy('name')->get(['id', 'level_id', 'name']);
+        $professions = DB::table('roles')->where('is_active', 1)->orderBy('level', 'desc')->get(['code', 'name']);
+        $levelAccess = DB::table('user_level_access as ula')
+            ->join('levels as l', 'l.id', '=', 'ula.level_id')
+            ->where('ula.is_active', 1)
+            ->get(['ula.user_id', 'ula.level_id', 'ula.all_levels', 'ula.access_type', 'l.code'])
+            ->groupBy('user_id');
+
+        return view('admin.group.index', compact('groups', 'accessUsers', 'menus', 'selectedMenu', 'menuUsers', 'candidateUsers', 'levels', 'classes', 'professions', 'isSuperAdmin', 'groupCodes', 'groupCode', 'levelAccess'));
+    }
+
+    public function syncLevelAccess(Request $request, $userId)
+    {
+        abort_unless(app(PermissionService::class)->isSuperAdmin($request->user())
+            || app(PermissionService::class)->isAdminSekolah($request->user()), 403);
+
+        $data = $request->validate([
+            'level_ids' => ['nullable', 'array'],
+            'level_ids.*' => ['integer', 'distinct'],
+            'all_levels' => ['nullable', 'boolean'],
+            'access_type' => ['required', 'in:staff,unit_admin,teacher'],
+        ]);
+
+        $user = DB::table('users')->where('id', (int) $userId)->where('is_active', 1)->first();
+        abort_if(! $user, 404, 'User tidak ditemukan.');
+
+        $levelIds = DB::table('levels')
+            ->whereIn('id', array_values(array_unique(array_map('intval', (array) ($data['level_ids'] ?? [])))))
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        DB::transaction(function () use ($user, $levelIds, $data) {
+            DB::table('user_level_access')->where('user_id', $user->id)->delete();
+
+            $allLevels = (bool) ($data['all_levels'] ?? false);
+            if ($allLevels) {
+                DB::table('user_level_access')->insert([
+                    'user_id' => $user->id,
+                    'level_id' => null,
+                    'access_type' => $data['access_type'],
+                    'all_levels' => true,
+                    'is_active' => true,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+                return;
+            }
+
+            foreach ($levelIds as $levelId) {
+                DB::table('user_level_access')->insert([
+                    'user_id' => $user->id,
+                    'level_id' => $levelId,
+                    'access_type' => $data['access_type'],
+                    'all_levels' => false,
+                    'is_active' => true,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            }
+        });
+
+        app(LevelAccessService::class)->clearCache($user);
+        Audit::log($request, 'admin.level_access_updated', 'user', $user->id, [
+            'level_count' => count($levelIds),
+            'all_levels' => (bool) ($data['all_levels'] ?? false),
+            'access_type' => $data['access_type'],
+        ]);
+
+        return back()->with('flash', ['type' => 'success', 'message' => 'Akses jenjang user berhasil diperbarui.']);
+    }
+
+    /** Cari kandidat user (belum punya akses) untuk multi-select; minimal 3 huruf. */
+    public function searchMenuUsers(Request $request, $menuId)
+    {
+        $menu = DB::table('menus')->where('id', (int) $menuId)->where('is_active', 1)->first();
+        abort_if(! $menu, 404, 'Menu tidak ditemukan.');
+
+        $q = trim((string) $request->query('q', ''));
+        if (mb_strlen($q) < 3) {
+            return response()->json(['items' => [], 'message' => 'Ketik minimal 3 huruf.']);
+        }
+
+        $allowedIds = app(MenuVisibilityService::class)->usersWithAccessTo($menu->key_code);
+        $allowedIds = array_map(fn ($row) => $row['user']->id, $allowedIds);
+
+        $like = '%' . $q . '%';
+        $items = DB::table('users')
             ->where('is_active', 1)
+            ->whereNotIn('id', $allowedIds ?: [0])
+            ->where(function ($query) use ($like) {
+                $query->where('full_name', 'like', $like)
+                    ->orWhere('identifier', 'like', $like);
+            })
             ->orderBy('full_name')
-            ->limit(500)
+            ->limit(30)
             ->get(['id', 'identifier', 'full_name', 'role']);
 
-        return view('admin.group.index', compact('groups', 'accessUsers'));
+        return response()->json(['items' => $items, 'count' => $items->count()]);
+    }
+
+    /** Cabut akses menu untuk beberapa user sekaligus (override can_view = 0). */
+    public function revokeMenuUsers(Request $request, $menuId)
+    {
+        $menu = DB::table('menus')->where('id', (int) $menuId)->where('is_active', 1)->first();
+        abort_if(! $menu, 404, 'Menu tidak ditemukan.');
+
+        $userIds = array_values(array_unique(array_map('intval', (array) $request->input('revoke_user_ids', []))));
+        $validIds = DB::table('users')->where('is_active', 1)->whereIn('id', $userIds)->pluck('id')->all();
+
+        DB::transaction(function () use ($menu, $validIds) {
+            foreach ($validIds as $userId) {
+                DB::table('user_menu')->updateOrInsert(
+                    ['user_id' => $userId, 'menu_id' => $menu->id],
+                    ['can_view' => 0, 'updated_at' => now(), 'created_at' => now()]
+                );
+            }
+        });
+
+        Audit::log($request, 'admin.menu_users_revoked', 'menu', $menu->id, ['user_count' => count($validIds)]);
+
+        return redirect()->route('admin.group', ['menu_id' => $menu->id])
+            ->with('flash', ['type' => 'success', 'message' => count($validIds) . ' user dicabut aksesnya dari menu "' . $menu->label . '".']);
+    }
+
+    /** Tambah user (multi-select) ke akses menu individual, termasuk menu terlindungi. */
+    public function syncMenuUsers(Request $request, $menuId)
+    {
+        $menu = DB::table('menus')->where('id', (int) $menuId)->where('is_active', 1)->first();
+        abort_if(! $menu, 404, 'Menu tidak ditemukan.');
+
+        $userIds = array_values(array_unique(array_map('intval', (array) $request->input('user_ids', []))));
+        $validIds = DB::table('users')->where('is_active', 1)->whereIn('id', $userIds)->pluck('id')->all();
+
+        DB::transaction(function () use ($menu, $validIds) {
+            foreach ($validIds as $userId) {
+                DB::table('user_menu')->updateOrInsert(
+                    ['user_id' => $userId, 'menu_id' => $menu->id],
+                    ['can_view' => 1, 'updated_at' => now(), 'created_at' => now()]
+                );
+            }
+        });
+
+        Audit::log($request, 'admin.menu_users_added', 'menu', $menu->id, ['user_count' => count($validIds)]);
+
+        return redirect()->route('admin.group', ['menu_id' => $menu->id])
+            ->with('flash', ['type' => 'success', 'message' => count($validIds) . ' user ditambahkan ke akses menu "' . $menu->label . '".']);
     }
 
     public function create()

@@ -85,14 +85,20 @@ class SchoolOrganizationController extends Controller
             'responsible_phone' => ['required', 'string', 'max:30'],
             'contact_email' => ['nullable', 'email', 'max:190'],
             'estimated_members' => ['nullable', 'integer', 'min:0', 'max:1000000'],
+            'level_codes' => ['nullable', 'array'],
+            'level_codes.*' => ['string', 'in:PAUD,TK,SD,SMP,SMA,SMK'],
             'documents' => ['nullable', 'array', 'max:5'],
             'documents.*' => ['file', 'max:10240', 'mimes:pdf,doc,docx,xls,xlsx,ppt,pptx,jpg,jpeg,png,odt,ods,odp,csv,txt'],
         ]);
 
         $uploadedFiles = $request->file('documents', []);
         $storedPaths = [];
+        $levelCodes = implode(',', array_values(array_intersect(
+            ['PAUD', 'TK', 'SD', 'SMP', 'SMA', 'SMK'],
+            array_map('strtoupper', (array) $request->input('level_codes', []))
+        )));
         try {
-            $id = DB::transaction(function () use ($data, $request, $uploadedFiles, &$storedPaths) {
+            $id = DB::transaction(function () use ($data, $request, $uploadedFiles, $levelCodes, &$storedPaths) {
                 $organizationId = DB::table('school_organizations')->insertGetId([
                     'tenant_id' => 1,
                     'name' => $data['name'],
@@ -105,6 +111,7 @@ class SchoolOrganizationController extends Controller
                     'responsible_phone' => $data['responsible_phone'],
                     'contact_email' => $data['contact_email'] ?? null,
                     'estimated_members' => $data['estimated_members'] ?? null,
+                    'level_codes' => $levelCodes ?: null,
                     'is_active' => true,
                     'created_by' => $request->user()->id,
                     'created_at' => now(),

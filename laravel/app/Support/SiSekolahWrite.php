@@ -29,11 +29,15 @@ class SiSekolahWrite
         if ($this->db()->table('users')->where('email', $email)->exists()) {
             $email = $u->identifier . '@sekolah.local';
         }
+        $levelId = (int) $this->db()->table('levels')
+            ->where('code', 'SD')
+            ->value('id');
+
         return (int) $this->db()->table('users')->insertGetId([
             'username' => $u->identifier,
             'email' => $email,
             'password' => $u->password_hash,
-            'level_id' => 1,
+            'level_id' => $levelId ?: null,
             'nama_lengkap' => $u->full_name,
             'status' => 'Aktif',
             'created_by' => null,

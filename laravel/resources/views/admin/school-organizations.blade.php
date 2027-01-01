@@ -36,6 +36,20 @@
             <textarea id="organization-location" name="activity_location" maxlength="1000" rows="2" autocomplete="street-address">{{ old('activity_location') }}</textarea>
             @error('activity_location')<small class="organization-field-error">{{ $message }}</small>@enderror
           </label>
+          <div class="organization-field-full">
+            <span>Level kelas organisasi</span>
+            <div style="display:flex;flex-wrap:wrap;gap:10px 18px;margin-top:6px;">
+              @foreach(['PAUD','TK','SD','SMP','SMA','SMK'] as $level)
+                <label style="display:inline-flex;align-items:center;gap:6px;margin:0;">
+                  <input type="checkbox" name="level_codes[]" value="{{ $level }}"
+                    {{ in_array($level, old('level_codes', []), true) ? 'checked' : '' }}>
+                  <span>{{ $level }}</span>
+                </label>
+              @endforeach
+            </div>
+            @error('level_codes')<small class="organization-field-error">{{ $message }}</small>@enderror
+            <small class="organization-field-help">Pilih satu atau beberapa level yang dapat menggunakan organisasi ini.</small>
+          </div>
         </fieldset>
 
         <fieldset class="organization-form-group">

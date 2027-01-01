@@ -3,12 +3,88 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>@yield('title', 'Portal') &middot; {{ config('app.name') }}</title>
+  @php
+    $schoolBrand = auth()->check()
+      ? \Illuminate\Support\Facades\DB::table('sekolah')->where('is_active', 1)->orderByDesc('id')->first()
+      : null;
+  @endphp
+  <link rel="icon" type="image/webp" href="{{ route('school.favicon') }}{{ $schoolBrand && $schoolBrand->vancion ? '?v=' . basename($schoolBrand->vancion) : '' }}">
+  <link rel="shortcut icon" type="image/webp" href="{{ route('school.favicon') }}{{ $schoolBrand && $schoolBrand->vancion ? '?v=' . basename($schoolBrand->vancion) : '' }}">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/assets/styles.css?v=20261229c">
+  @php
+    $schoolLevelsList = ['PAUD', 'TK', 'SD', 'SMP', 'SMA', 'SMK'];
+    $studentLevelCode = null;
+    $userOwnLevel = null;
+    if (auth()->check()) {
+      $authUser = auth()->user();
+      if ($authUser->role === 'student' && $authUser->class_id) {
+        $userOwnLevel = \Illuminate\Support\Facades\DB::table('classes as c')
+          ->join('levels as l', 'l.id', '=', 'c.level_id')
+          ->where('c.id', $authUser->class_id)
+          ->value('l.code');
+      } elseif ($authUser->role === 'teacher') {
+        $userOwnLevel = \Illuminate\Support\Facades\DB::table('classes as c')
+          ->join('levels as l', 'l.id', '=', 'c.level_id')
+          ->where('c.homeroom_teacher_id', $authUser->id)
+          ->value('l.code')
+          ?: \Illuminate\Support\Facades\DB::table('class_teacher_access as cta')
+            ->join('classes as c', 'c.id', '=', 'cta.class_id')
+            ->join('levels as l', 'l.id', '=', 'c.level_id')
+            ->where('cta.teacher_id', $authUser->id)->where('cta.status', 'accepted')
+            ->value('l.code');
+      }
+      $sessionLevel = strtoupper((string) session('view_level', ''));
+      $effectiveLevel = in_array($sessionLevel, $schoolLevelsList, true)
+        ? $sessionLevel
+        : ($userOwnLevel ? strtoupper($userOwnLevel) : null);
+    } else {
+      $effectiveLevel = null;
+    }
+    $studentLevelCode = (auth()->check() && auth()->user()->role === 'student') ? $effectiveLevel : null;
+    $showStudentBackground = $studentLevelCode && $schoolBrand
+      && filled($schoolBrand->background_path)
+      && in_array(strtoupper($studentLevelCode), array_map('trim', explode(',', (string) $schoolBrand->background_levels)), true);
+    $showSchoolIcon = $schoolBrand
+      && filled($schoolBrand->icon)
+      && (! filled($schoolBrand->icon_levels) || ($effectiveLevel && in_array(
+        strtoupper($effectiveLevel),
+        array_map('trim', explode(',', (string) $schoolBrand->icon_levels)),
+        true
+      )));
+
+    // Konten / gambar per level sekolah yang sesuai level efektif & target tampilan
+    $levelContent = null;
+    if (auth()->check() && $schoolBrand && $effectiveLevel) {
+      $targets = ['semua'];
+      if (auth()->user()->role === 'student') { $targets[] = 'siswa'; }
+      else { $targets[] = 'guru_staf'; }
+      $levelContent = \Illuminate\Support\Facades\DB::table('school_level_contents')
+        ->where('sekolah_id', $schoolBrand->id)
+        ->where('level_code', strtoupper($effectiveLevel))
+        ->where('is_active', 1)
+        ->whereIn('display_target', $targets)
+        ->orderByDesc('id')
+        ->first();
+    }
+  @endphp
+  @if($showStudentBackground)
+  <style>
+    body.student-bg-enabled::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      background: url("{{ route('school.background') }}") center / cover no-repeat fixed;
+      opacity: .22;
+      z-index: -1;
+      pointer-events: none;
+    }
+  </style>
+  @endif
 </head>
-<body>
+<body class="{{ $showStudentBackground ? 'student-bg-enabled' : '' }}">
   <div class="ambient-bg" aria-hidden="true">
     <div class="blob blob-1"></div>
     <div class="blob blob-2"></div>
@@ -31,7 +107,7 @@
         @endif
       @endauth
       <a class="brand" href="/">
-        @if($schoolBrand && $schoolBrand->icon)
+        @if($showSchoolIcon)
           <img class="brand-mark brand-mark-image" src="{{ route('school.logo', ['v' => $schoolBrand->icon]) }}" alt="" width="42" height="42">
         @else
           <span class="brand-mark">SC</span>
@@ -42,10 +118,15 @@
         </span>
       </a>
     </div>
+    @if(config('app.debug'))
+      <span class="pill pill-amber" title="Debug sistem aktif" style="margin-left:12px;">DEBUG ON</span>
+    @endif
     @auth
     @php($u = auth()->user())
     @php($unreadNotifCount = \Illuminate\Support\Facades\DB::table('notifications')->where('user_id', $u->id)->where('is_read', 0)->count())
     @php($personProfile = \Illuminate\Support\Facades\DB::table('person_profiles')->where('user_id', $u->id)->first())
+    @php($staffProfile = \Illuminate\Support\Facades\DB::table('staff_profiles')->where('user_id', $u->id)->first())
+    @php($studentProfileRow = \Illuminate\Support\Facades\DB::table('student_profiles')->where('user_id', $u->id)->first())
     @php($profilePhone = $personProfile->phone ?? $u->phone)
     @php($isTeacherProfession = $u->role === 'teacher' || \Illuminate\Support\Facades\DB::table('user_professions as up')->join('professions as p', 'p.id', '=', 'up.profession_id')->where('up.user_id', $u->id)->where('up.is_active', 1)->where(function ($query) { $query->where('p.code', 'guru')->orWhereRaw('LOWER(p.name) = ?', ['guru']); })->exists())
     @php($missingProfileFields = array_keys(array_filter([
@@ -76,6 +157,31 @@
           <span class="notif-badge" id="notifBadge" @if($unreadNotifCount <= 0) style="display:none;" @endif>{{ $unreadNotifCount > 99 ? '99+' : $unreadNotifCount }}</span>
         </button>
       </div>
+      @php($isSuperTopbar = app(\App\Services\Access\PermissionService::class)->isSuperAdmin($u))
+      @if($u->role === 'admin' || $isSuperTopbar)
+      <form method="get" action="{{ route('guide.flowchart') }}" title="Lihat menu per role user">
+        <select name="role" onchange="this.form.submit()" style="padding:5px 8px;border-radius:8px;border:1px solid var(--border-soft);background:#fff;font-size:12px;">
+          <option value="own">Lihat Menu: Saya</option>
+          <option value="admin">Menu Admin</option>
+          @if($isSuperTopbar)<option value="super_admin">Menu Super Admin</option>@endif
+          <option value="teacher">Menu Staf / Guru</option>
+          <option value="student">Menu Siswa</option>
+        </select>
+      </form>
+      @endif
+      @if($u->role !== 'admin')
+      <form method="post" action="{{ route('account.view.level') }}" class="topbar-level-form" title="Pilih level sekolah yang ingin dilihat">
+        @csrf
+        <label style="margin:0;font-size:12px;display:flex;align-items:center;gap:4px;">
+          <span>Level</span>
+          <select name="view_level" onchange="this.form.submit()" style="padding:5px 8px;border-radius:8px;border:1px solid var(--border-soft);background:#fff;">
+            @foreach($schoolLevelsList as $lv)
+              <option value="{{ $lv }}" @selected($effectiveLevel === $lv)>{{ $lv }}</option>
+            @endforeach
+          </select>
+        </label>
+      </form>
+      @endif
       <button type="button" class="user-chip" id="profileOpenButton" aria-haspopup="dialog" aria-controls="accountProfileDialog" aria-label="Lihat dan edit profil {{ $u->full_name }}">
         @if($u->avatar_path)
           <img class="avatar avatar-image" src="{{ route('account.avatar', ['v' => $u->avatar_path]) }}" alt="" width="34" height="34">
@@ -90,12 +196,26 @@
     @endauth
   </header>
   @auth
+  @if($levelContent)
+  <div class="level-content-banner" style="max-width:1180px;margin:14px auto 0;padding:12px 18px;border:1px solid var(--border-soft);border-radius:14px;background:#fff;display:flex;align-items:center;gap:16px;box-shadow:0 4px 16px rgba(15,23,42,.05);">
+    @if($levelContent->image_path)
+      <img src="{{ route('admin.sekolah.media', ['file' => basename($levelContent->image_path)]) }}" alt="Konten {{ $levelContent->level_code }}" style="max-height:84px;max-width:220px;border-radius:10px;object-fit:cover;">
+    @endif
+    <div style="flex:1;">
+      <span class="pill pill-blue">{{ $levelContent->level_code }}</span>
+      @if($levelContent->title) <b style="margin-left:8px;">{{ $levelContent->title }}</b> @endif
+      @if($levelContent->body) <div class="small muted" style="margin-top:4px;">{{ $levelContent->body }}</div> @endif
+    </div>
+  </div>
+  @endif
+  @endauth
+  @auth
   <dialog class="profile-dialog" id="accountProfileDialog" aria-labelledby="accountProfileTitle">
     <div class="profile-dialog-content">
       <div class="profile-dialog-head">
         <div>
           <h2 id="accountProfileTitle">Profil Saya</h2>
-          <p>Data pribadi dan kontak dapat diperbarui. Identitas akun, role, kelas, profesi, dan data khusus pegawai/siswa hanya dapat dilihat.</p>
+          <p>Seluruh data pribadi, akun, pegawai, dan siswa dapat diperbarui langsung di sini. Data sistem (ID, role sistem, status aktif, log) hanya dapat dilihat.</p>
         </div>
         <button type="button" class="btn btn-ghost btn-sm" id="profileCloseButton" aria-label="Tutup profil">Tutup</button>
       </div>
@@ -114,6 +234,9 @@
       <form method="post" action="{{ route('account.profile.update') }}" enctype="multipart/form-data" class="profile-form">
         @csrf
         <div class="profile-form-grid">
+          <label>Nomor induk
+            <input type="text" name="identifier" value="{{ old('identifier', $u->identifier) }}" maxlength="100">
+          </label>
           <label>Nama lengkap
             <input type="text" name="full_name" value="{{ old('full_name', $u->full_name) }}" maxlength="150" autocomplete="name" required>
           </label>
@@ -185,7 +308,61 @@
           <label>Kode pos
             <input type="text" name="postal_code" value="{{ old('postal_code', $personProfile->postal_code ?? '') }}" maxlength="10" autocomplete="postal-code">
           </label>
+          <label>Telepon profil pribadi
+            <input type="tel" name="person_phone" value="{{ old('person_phone', $personProfile->phone ?? '') }}" maxlength="30">
+          </label>
+          <label>Catatan profil pribadi
+            <input type="text" name="person_notes" value="{{ old('person_notes', $personProfile->notes ?? '') }}" maxlength="255">
+          </label>
         </div>
+
+        @if($staffProfile || $u->role === 'teacher')
+        <div class="profile-form-subheading">
+          <h3>Data guru / pegawai</h3>
+          <p>Perbarui data kepegawaian yang tersimpan pada profil Anda.</p>
+        </div>
+        <div class="profile-form-grid">
+          <label>NIP <input type="text" name="nip" value="{{ old('nip', $staffProfile->nip ?? '') }}" maxlength="30"></label>
+          <label>NUPTK <input type="text" name="nuptk" value="{{ old('nuptk', $staffProfile->nuptk ?? '') }}" maxlength="30"></label>
+          <label>Status kepegawaian
+            <select name="staff_category">
+              <option value="">Pilih</option>
+              @foreach(['pns','pppk','non_asn'] as $opt)
+                <option value="{{ $opt }}" @selected(old('staff_category', $staffProfile->staff_category ?? '') === $opt)>{{ strtoupper($opt) }}</option>
+              @endforeach
+            </select>
+          </label>
+          <label>Jenis kontrak
+            <select name="contract_type">
+              <option value="">Pilih</option>
+              @foreach(['pppk_penuh','pppk_paruh','honorer','gtt','gty','kontrak_sekolah','magang','relawan','lainnya'] as $opt)
+                <option value="{{ $opt }}" @selected(old('contract_type', $staffProfile->contract_type ?? '') === $opt)>{{ $opt }}</option>
+              @endforeach
+            </select>
+          </label>
+          <label>TMT <input type="date" name="tmt" value="{{ old('tmt', $staffProfile->tmt ?? '') }}"></label>
+          <label>Mulai kontrak <input type="date" name="contract_start" value="{{ old('contract_start', $staffProfile->contract_start ?? '') }}"></label>
+          <label>Akhir kontrak <input type="date" name="contract_end" value="{{ old('contract_end', $staffProfile->contract_end ?? '') }}"></label>
+          <label>Nomor SK <input type="text" name="sk_number" value="{{ old('sk_number', $staffProfile->sk_number ?? '') }}" maxlength="100"></label>
+          <label>Mata pelajaran utama <input type="text" name="main_subject" value="{{ old('main_subject', $staffProfile->main_subject ?? '') }}" maxlength="100"></label>
+          <label>Catatan data guru/pegawai <input type="text" name="staff_notes" value="{{ old('staff_notes', $staffProfile->notes ?? '') }}" maxlength="255"></label>
+        </div>
+        @endif
+
+        @if($studentProfileRow || $u->role === 'student')
+        <div class="profile-form-subheading">
+          <h3>Data siswa</h3>
+          <p>Perbarui data pendaftaran siswa yang tersimpan pada profil Anda.</p>
+        </div>
+        <div class="profile-form-grid">
+          <label>NISN <input type="text" name="nisn" value="{{ old('nisn', $studentProfileRow->nisn ?? '') }}" maxlength="30"></label>
+          <label>NIS/NISN alternatif <input type="text" name="nis_nisn" value="{{ old('nis_nisn', $studentProfileRow->nis_nisn ?? '') }}" maxlength="30"></label>
+          <label>Tahun masuk <input type="number" name="entry_year" value="{{ old('entry_year', $studentProfileRow->entry_year ?? '') }}" min="1900" max="2100"></label>
+          <label>Status siswa <input type="text" name="student_status" value="{{ old('student_status', $studentProfileRow->status ?? '') }}" maxlength="30"></label>
+          <label>Asal sekolah <input type="text" name="origin_school" value="{{ old('origin_school', $studentProfileRow->origin_school ?? '') }}" maxlength="150"></label>
+          <label>Catatan data siswa <input type="text" name="student_notes" value="{{ old('student_notes', $studentProfileRow->notes ?? '') }}" maxlength="255"></label>
+        </div>
+        @endif
 
         <div class="profile-photo-row">
           <div class="profile-avatar-preview">
@@ -450,6 +627,7 @@
 
       <div class="sidebar-divider"></div>
       <a class="nav-link" href="/account/change-password"><span>Ubah Password</span></a>
+      <a class="nav-link" href="{{ route('guide.flowchart') }}"><span>Flowchart Sistem</span></a>
       <a class="nav-link" href="/guide/pdf" target="_blank" rel="noopener"><span>Panduan Aplikasi (PDF)</span></a>
       <div class="sidebar-foot"><span class="status-dot"></span> Sistem aktif <small>Laravel &middot; migrasi bertahap</small></div>
     </aside>

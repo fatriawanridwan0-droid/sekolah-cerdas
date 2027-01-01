@@ -30,12 +30,12 @@
             <span><strong>{{ $menu->label }}</strong><code>{{ $menu->key_code }}</code></span>
           </label>
         @else
-          <div class="user-menu-access-item user-menu-access-protected">
+          <a href="{{ route('admin.group', ['menu_id' => $menu->id]) }}" class="user-menu-access-item user-menu-access-protected" style="text-decoration:none;color:inherit;cursor:pointer;">
             <span><strong>{{ $menu->label }}</strong><code>{{ $menu->key_code }}</code></span>
             <span class="pill pill-amber">
               {{ $menu->required_level === 'super_admin' ? 'Hanya Super Admin' : 'Hanya Admin / Super Admin' }}
             </span>
-          </div>
+          </a>
         @endif
       @empty
         <p class="muted">Belum ada master menu aktif.</p>

@@ -17,9 +17,11 @@ use App\Services\Access\PermissionService;
 use App\Support\FileOwner;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
@@ -32,6 +34,23 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Debug on/off dikendalikan dari Pengaturan Sekolah (sekolah.debug_mode).
+        try {
+            if (Schema::hasTable('sekolah') && Schema::hasColumn('sekolah', 'debug_mode')) {
+                $debug = (bool) DB::table('sekolah')->where('is_active', 1)->orderByDesc('id')->value('debug_mode');
+                config(['app.debug' => $debug]);
+                if ($debug) {
+                    @ini_set('display_errors', '1');
+                    error_reporting(E_ALL);
+                } else {
+                    @ini_set('display_errors', '0');
+                    error_reporting(E_ALL & ~E_DEPRECATED & ~E_STRICT);
+                }
+            }
+        } catch (\Throwable $e) {
+            // DB belum tersedia saat boot: biarkan nilai default .env
+        }
+
         // Batas percobaan autentikasi. Disimpan di cache database agar berlaku
         // antar-proses (multi-instance), bukan hanya di memori satu proses.
         RateLimiter::for('auth', function (Request $request) {

@@ -11,14 +11,21 @@ return new class extends Migration
      */
     public function up(): void
     {
+        if (Schema::hasTable('role_user')) {
+            return;
+        }
         Schema::create('role_user', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('user_id');
             $table->unsignedBigInteger('roll_id');
             $table->timestamps();
 
-            $table->foreign('user_id')->references('id')->on('users')->onDelete('cascade');
-            $table->foreign('roll_id')->references('id')->on('rolls')->onDelete('cascade');
+            if (Schema::hasTable('users')) {
+                $table->foreign('user_id')->references('id')->on('users')->onDelete('cascade');
+            }
+            if (Schema::hasTable('rolls')) {
+                $table->foreign('roll_id')->references('id')->on('rolls')->onDelete('cascade');
+            }
             $table->index(['user_id', 'roll_id']);
         });
     }

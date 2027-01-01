@@ -64,22 +64,31 @@ class MenuVisibilityService
                 ->where('groups.is_active', 1)
                 ->pluck('groups.id');
 
-            $keys = DB::table('group_menu')
-                ->join('menus', 'menus.id', '=', 'group_menu.menu_id')
-                ->whereIn('group_menu.group_id', $groupIds)
-                ->where('group_menu.can_view', 1)
-                ->where('menus.is_active', 1)
-                ->orderBy('menus.sort_order')
-                ->pluck('menus.key_code')
-                ->unique()
-                ->values()
-                ->all();
+            // Super-admin selalu melihat seluruh menu aktif sesuai levelnya.
+            // User tanpa assignment group_user mendapat fallback menu sesuai level
+            // (mencegah sidebar kosong sebelum group di-setup).
+            // User lain tetap mengikuti group_menu (Lapis 3).
+            $keys = ($isSuper || $groupIds->isEmpty())
+                ? $allowedByLevel->pluck('key_code')->values()->all()
+                : DB::table('group_menu')
+                    ->join('menus', 'menus.id', '=', 'group_menu.menu_id')
+                    ->whereIn('group_menu.group_id', $groupIds)
+                    ->where('group_menu.can_view', 1)
+                    ->where('menus.is_active', 1)
+                    ->orderBy('menus.sort_order')
+                    ->pluck('menus.key_code')
+                    ->unique()
+                    ->values()
+                    ->all();
 
             $keys = collect($keys)
                 ->filter(fn ($key) => $allowedByLevel->contains(fn ($menu) => $menu->key_code === $key));
 
             foreach ($userOverrides as $menuId => $canView) {
-                $menu = $allowedByLevel->get($menuId);
+                // Override individual berlaku juga untuk menu terlindungi (required_level),
+                // sehingga admin bisa memberi akses ke user tertentu lewat multi-select.
+                $menu = $allowedByLevel->get($menuId)
+                    ?: DB::table('menus')->where('id', $menuId)->where('is_active', 1)->first(['id', 'key_code']);
                 if (! $menu) {
                     continue;
                 }
@@ -95,6 +104,102 @@ class MenuVisibilityService
             Log::warning('Gagal membaca visibilitas menu: ' . $e->getMessage());
             return $this->userMenuCache[$id] = [];
         }
+    }
+
+    /**
+     * Daftar user aktif yang memiliki akses ke menu tertentu beserta sumber aksesnya.
+     * Mengikuti aturan yang sama dengan visibleMenuKeysForUser() (level / grup / override).
+     *
+     * @return array<int, array{user: object, source: string}>
+     */
+    public function usersWithAccessTo(string $menuKey): array
+    {
+        $menu = DB::table('menus')->where('key_code', $menuKey)->where('is_active', 1)->first(['id', 'key_code', 'required_level']);
+        if (! $menu) {
+            return [];
+        }
+
+        $accounts = app(AccountAccessService::class);
+        $users = DB::table('users')->where('is_active', 1)->orderBy('full_name')->get(['id', 'identifier', 'full_name', 'role', 'class_id']);
+
+        $roleMap = [];
+        foreach (DB::table('user_roles as ur')->join('roles as r', 'r.id', '=', 'ur.role_id')->where('r.is_active', 1)->get(['ur.user_id', 'r.code']) as $row) {
+            $roleMap[(int) $row->user_id][] = $row->code;
+        }
+        $groupIdsByUser = [];
+        foreach (DB::table('group_user as gu')->join('groups as g', 'g.id', '=', 'gu.group_id')->where('g.is_active', 1)->get(['gu.user_id', 'gu.group_id']) as $row) {
+            $groupIdsByUser[(int) $row->user_id][] = (int) $row->group_id;
+        }
+        $allowedGroupIds = DB::table('group_menu')->where('menu_id', $menu->id)->where('can_view', 1)->pluck('group_id')->map(fn ($v) => (int) $v)->all();
+        $overrides = DB::table('user_menu')->where('menu_id', $menu->id)->get(['user_id', 'can_view'])
+            ->mapWithKeys(fn ($row) => [(int) $row->user_id => (bool) $row->can_view]);
+
+        // Pemetaan kelas & jenjang untuk filter "by kelas dan turunannya"
+        $classRows = DB::table('classes')->get(['id', 'level_id', 'homeroom_teacher_id']);
+        $classLevel = [];
+        $classByUser = [];
+        foreach ($classRows as $c) {
+            $classLevel[(int) $c->id] = (int) $c->level_id;
+            if ($c->homeroom_teacher_id) {
+                $classByUser[(int) $c->homeroom_teacher_id][] = (int) $c->id;
+            }
+        }
+        if (Schema::hasTable('class_teacher_access')) {
+            foreach (DB::table('class_teacher_access')->where('status', 'accepted')->get(['teacher_id', 'class_id']) as $r) {
+                $classByUser[(int) $r->teacher_id][] = (int) $r->class_id;
+            }
+        }
+
+        $result = [];
+        foreach ($users as $user) {
+            $id = (int) $user->id;
+            $codes = $roleMap[$id] ?? $accounts->mergeRoleCodes([], $user->role);
+            $isSuper = in_array('super_admin', $codes, true);
+            $isAdmin = $isSuper || in_array('admin_sekolah', $codes, true);
+            $isTeacher = in_array('guru', $codes, true) || $user->role === 'teacher';
+            $isStudent = in_array('siswa', $codes, true) || $user->role === 'student';
+
+            $levelOk = match ($menu->required_level) {
+                'super_admin' => $isSuper,
+                'admin' => $isSuper || $isAdmin,
+                'teacher' => $isTeacher,
+                'student' => $isStudent,
+                default => true,
+            };
+            $userGroups = $groupIdsByUser[$id] ?? [];
+            $groupOk = $levelOk && ! empty(array_intersect($userGroups, $allowedGroupIds));
+            $hasGroups = ! empty($userGroups);
+            $override = $overrides->get($id);
+
+            $can = $override !== null
+                ? $override
+                : (($isSuper || ! $hasGroups) ? $levelOk : $groupOk);
+
+            if ($can) {
+                $source = $override === true ? 'Individual' : ($hasGroups && $groupOk ? 'Grup' : 'Level / Role');
+                $classIds = $classByUser[$id] ?? [];
+                if ($user->class_id) {
+                    $classIds[] = (int) $user->class_id;
+                }
+                $classIds = array_values(array_unique($classIds));
+                $levelIds = array_values(array_unique(array_map(
+                    fn ($cid) => $classLevel[$cid] ?? null,
+                    $classIds
+                )));
+                $levelIds = array_values(array_filter($levelIds, fn ($v) => $v !== null));
+                $profesi = $codes[0] ?? $user->role;
+
+                $result[] = [
+                    'user' => $user,
+                    'source' => $source,
+                    'profesi' => $profesi,
+                    'class_ids' => $classIds,
+                    'level_ids' => $levelIds,
+                ];
+            }
+        }
+
+        return $result;
     }
 
     public function canViewMenu(User $user, string $menuKey): bool

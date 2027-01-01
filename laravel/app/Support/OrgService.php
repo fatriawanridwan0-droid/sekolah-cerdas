@@ -74,8 +74,42 @@ class OrgService
             });
     }
 
+    /**
+     * Sinkronisasi periode berdasarkan waktu server (00.00–23.59 inklusif):
+     * - draft yang sudah memasuki rentang tanggal -> aktif otomatis (siswa kembali aktif)
+     * - active yang sudah melewati tanggal akhir -> diakhiri otomatis (siswa dinonaktifkan dari jabatan)
+     */
+    public static function syncPeriodsByServerTime(): void
+    {
+        $today = now('Asia/Jakarta')->toDateString();
+        $periods = DB::table('org_periods')
+            ->whereNotNull('start_date')->whereNotNull('end_date')
+            ->whereIn('status', ['draft', 'active'])
+            ->get(['id', 'class_id', 'start_date', 'end_date', 'status']);
+
+        foreach ($periods as $p) {
+            if ($p->status === 'active' && $today > (string) $p->end_date) {
+                try {
+                    self::endPeriod((int) $p->id);
+                } catch (\Throwable $e) {
+                    // abaikan bila sudah diproses konkuren
+                }
+            } elseif ($p->status === 'draft' && $today >= (string) $p->start_date && $today <= (string) $p->end_date) {
+                $hasActive = DB::table('org_periods')->where('class_id', $p->class_id)->where('status', 'active')->exists();
+                if (! $hasActive) {
+                    try {
+                        self::activatePeriod((int) $p->id, 0);
+                    } catch (\Throwable $e) {
+                        // abaikan bila sudah diproses konkuren
+                    }
+                }
+            }
+        }
+    }
+
     public static function currentMembershipsForClasses(array $classIds)
     {
+        self::syncPeriodsByServerTime();
         self::expireDueSubstitutions(null, $classIds);
         self::expireDueSuspensions(null, $classIds);
         $today = now()->toDateString();

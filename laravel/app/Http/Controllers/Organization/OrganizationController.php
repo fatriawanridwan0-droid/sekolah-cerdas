@@ -222,12 +222,17 @@ class OrganizationController extends Controller
             $data[] = ['election' => $e, 'positions' => $positions];
         }
 
+        $schoolLevels = ['PAUD', 'TK', 'SD', 'SMP', 'SMA', 'SMK'];
+        $levelCodeByGrade = fn (int $grade): string => $grade <= 6 ? 'SD' : ($grade <= 9 ? 'SMP' : 'SMA');
+        $levelRows = DB::table('levels')->get()->keyBy('id');
         $classes = $user->role === 'admin'
             ? DB::table('classes')->orderBy('name')->get()
             : OrgService::homeroomClasses((int) $user->id);
-        $classes = $classes->map(function ($class) use ($user) {
+        $classes = $classes->map(function ($class) use ($user, $levelRows, $levelCodeByGrade) {
             $class->is_homeroom = $user->role === 'teacher'
                 && (int) ($class->homeroom_teacher_id ?? 0) === (int) $user->id;
+            $lvl = $levelRows->get((int) ($class->level_id ?? 0));
+            $class->level_code = (string) ($lvl->code ?? $levelCodeByGrade((int) ($class->grade_number ?? 1)));
             return $class;
         });
 
@@ -235,11 +240,15 @@ class OrganizationController extends Controller
             'class_ids' => ['sometimes', 'array', 'max:50'],
             'class_ids.*' => ['required', 'integer', 'distinct'],
             'class_id' => ['sometimes', 'integer'],
+            'level' => ['sometimes', 'string', 'max:10'],
         ]);
+        $levelFilter = strtoupper(trim((string) $request->query('level', '')));
         if ($request->has('class_ids')) {
             $selectedClassIds = array_values(array_unique(array_map('intval', $request->input('class_ids', []))));
         } elseif ($request->filled('class_id')) {
             $selectedClassIds = [(int) $request->query('class_id')];
+        } elseif (in_array($levelFilter, $schoolLevels, true) && $classes->where('level_code', $levelFilter)->isNotEmpty()) {
+            $selectedClassIds = $classes->where('level_code', $levelFilter)->pluck('id')->map(fn ($id) => (int) $id)->all();
         } elseif ($user->role === 'teacher') {
             $selectedClassIds = $classes->where('is_homeroom', true)->pluck('id')->map(fn ($id) => (int) $id)->all();
         } else {
@@ -380,6 +389,8 @@ class OrganizationController extends Controller
             'members' => $firstPanel['members'] ?? collect(),
             'students' => $firstPanel['students'] ?? collect(),
             'periods' => $firstPanel['periods'] ?? collect(),
+            'schoolLevels' => $schoolLevels,
+            'levelFilter' => $levelFilter,
         ]);
     }
 
@@ -711,6 +722,35 @@ class OrganizationController extends Controller
             'type' => 'success',
             'message' => $accepted ? 'Undangan diterima. Akses ke kelas telah diberikan.' : 'Undangan ditolak.',
         ]);
+    }
+
+    /** @e26: aktifkan/nonaktifkan satu jabatan untuk seluruh kelas pada level tertentu (admin). */
+    public function togglePositionLevel(Request $request)
+    {
+        abort_unless($request->user()->role === 'admin', 403);
+        $data = $request->validate([
+            'level_code' => ['required', 'in:PAUD,TK,SD,SMP,SMA,SMK'],
+            'position_id' => ['required', 'integer', 'exists:org_positions,id'],
+            'is_active' => ['required', 'boolean'],
+        ]);
+        $levelCode = strtoupper($data['level_code']);
+        $level = DB::table('levels')->where('code', $levelCode)->first();
+        $classIds = $level
+            ? DB::table('classes')->where('level_id', $level->id)->pluck('id')->map(fn ($v) => (int) $v)->all()
+            : DB::table('classes')->get()->filter(fn ($c) => ($c->grade_number <= 6 ? 'SD' : ($c->grade_number <= 9 ? 'SMP' : 'SMA')) === $levelCode)
+                ->pluck('id')->map(fn ($v) => (int) $v)->all();
+        $now = now();
+        foreach ($classIds as $classId) {
+            DB::table('org_class_positions')->updateOrInsert(
+                ['class_id' => $classId, 'position_id' => (int) $data['position_id']],
+                ['is_active' => (int) $data['is_active'], 'activated_by' => $request->user()->id,
+                 'created_at' => $now, 'updated_at' => $now]
+            );
+        }
+        Audit::log($request, 'organization.position_level_toggled', 'org_position', (int) $data['position_id'], [
+            'level_code' => $levelCode, 'is_active' => (bool) $data['is_active'], 'class_count' => count($classIds),
+        ]);
+        return back()->with('flash', ['type' => 'success', 'message' => 'Jabatan ' . ($data['is_active'] ? 'diaktifkan' : 'dinonaktifkan') . ' untuk ' . count($classIds) . ' kelas level ' . $levelCode . '.']);
     }
 
     // ---------- Toggle posisi aktif ----------

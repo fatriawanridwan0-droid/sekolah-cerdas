@@ -247,6 +247,16 @@ class AccountProfileController extends Controller
         return response()->json(['sections' => $sections]);
     }
 
+    /** Pilih level sekolah yang ingin dilihat user (guru/staf/siswa), disimpan di sesi. */
+    public function setViewLevel(Request $request)
+    {
+        $validated = $request->validate([
+            'view_level' => ['required', 'in:PAUD,TK,SD,SMP,SMA,SMK'],
+        ]);
+        $request->session()->put('view_level', $validated['view_level']);
+        return back()->with('success', 'Level tampilan diubah ke ' . $validated['view_level'] . '.');
+    }
+
     public function avatar(Request $request)
     {
         $user = $request->user();
@@ -272,6 +282,7 @@ class AccountProfileController extends Controller
     {
         $user = $request->user();
         $validator = Validator::make($request->all(), [
+            'identifier' => ['nullable', 'string', 'max:100', 'unique:users,identifier,' . $user->id],
             'full_name' => ['required', 'string', 'min:3', 'max:150'],
             'username' => ['required', 'string', 'min:3', 'max:100', 'unique:users,username,' . $user->id],
             'email' => ['nullable', 'email', 'max:190', 'unique:users,email,' . $user->id],
@@ -291,6 +302,24 @@ class AccountProfileController extends Controller
             'kabupaten_kota' => ['nullable', 'string', 'max:100'],
             'provinsi' => ['nullable', 'string', 'max:100'],
             'postal_code' => ['nullable', 'string', 'max:10'],
+            'person_phone' => ['nullable', 'string', 'max:30'],
+            'person_notes' => ['nullable', 'string', 'max:255'],
+            'nip' => ['nullable', 'string', 'max:30'],
+            'nuptk' => ['nullable', 'string', 'max:30'],
+            'staff_category' => ['nullable', 'in:pns,pppk,non_asn'],
+            'contract_type' => ['nullable', 'in:pppk_penuh,pppk_paruh,honorer,gtt,gty,kontrak_sekolah,magang,relawan,lainnya'],
+            'tmt' => ['nullable', 'date'],
+            'contract_start' => ['nullable', 'date'],
+            'contract_end' => ['nullable', 'date'],
+            'sk_number' => ['nullable', 'string', 'max:100'],
+            'main_subject' => ['nullable', 'string', 'max:100'],
+            'staff_notes' => ['nullable', 'string', 'max:255'],
+            'nisn' => ['nullable', 'string', 'max:30'],
+            'nis_nisn' => ['nullable', 'string', 'max:30'],
+            'entry_year' => ['nullable', 'integer', 'min:1900', 'max:2100'],
+            'student_status' => ['nullable', 'string', 'max:30'],
+            'origin_school' => ['nullable', 'string', 'max:150'],
+            'student_notes' => ['nullable', 'string', 'max:255'],
             'avatar' => ['nullable', 'image', 'mimes:jpg,jpeg,png,gif,webp,bmp', 'max:5120'],
         ], [], [
             'full_name' => 'nama lengkap',
@@ -312,6 +341,25 @@ class AccountProfileController extends Controller
             'kabupaten_kota' => 'kabupaten/kota',
             'provinsi' => 'provinsi',
             'postal_code' => 'kode pos',
+            'identifier' => 'nomor induk',
+            'person_phone' => 'telepon profil pribadi',
+            'person_notes' => 'catatan profil pribadi',
+            'nip' => 'NIP',
+            'nuptk' => 'NUPTK',
+            'staff_category' => 'status kepegawaian',
+            'contract_type' => 'jenis kontrak',
+            'tmt' => 'TMT',
+            'contract_start' => 'mulai kontrak',
+            'contract_end' => 'akhir kontrak',
+            'sk_number' => 'nomor SK',
+            'main_subject' => 'mata pelajaran utama',
+            'staff_notes' => 'catatan data guru/pegawai',
+            'nisn' => 'NISN',
+            'nis_nisn' => 'NIS/NISN alternatif',
+            'entry_year' => 'tahun masuk',
+            'student_status' => 'status siswa',
+            'origin_school' => 'asal sekolah',
+            'student_notes' => 'catatan data siswa',
             'avatar' => 'foto profil',
         ]);
 
@@ -342,7 +390,8 @@ class AccountProfileController extends Controller
             'kabupaten_kota' => $nullableString('kabupaten_kota'),
             'provinsi' => $nullableString('provinsi'),
             'postal_code' => $nullableString('postal_code'),
-            'phone' => $phone,
+            'phone' => $nullableString('person_phone') ?? $phone,
+            'notes' => $nullableString('person_notes'),
         ];
 
         foreach (['email' => $email, 'username' => mb_strtolower($username)] as $field => $value) {
@@ -380,11 +429,35 @@ class AccountProfileController extends Controller
             'phone' => $phone,
             'updated_at' => $now,
         ];
+        if (filled($data['identifier'] ?? null)) {
+            $updates['identifier'] = trim($data['identifier']);
+        }
+
+        $staffData = [
+            'nip' => $nullableString('nip'),
+            'nuptk' => $nullableString('nuptk'),
+            'staff_category' => $data['staff_category'] ?? null,
+            'contract_type' => $data['contract_type'] ?? null,
+            'tmt' => $data['tmt'] ?? null,
+            'contract_start' => $data['contract_start'] ?? null,
+            'contract_end' => $data['contract_end'] ?? null,
+            'sk_number' => $nullableString('sk_number'),
+            'main_subject' => $nullableString('main_subject'),
+            'notes' => $nullableString('staff_notes'),
+        ];
+        $studentData = [
+            'nisn' => $nullableString('nisn'),
+            'nis_nisn' => $nullableString('nis_nisn'),
+            'entry_year' => $data['entry_year'] ?? null,
+            'status' => $nullableString('student_status'),
+            'origin_school' => $nullableString('origin_school'),
+            'notes' => $nullableString('student_notes'),
+        ];
         if ($newAvatarPath !== null) {
             $updates['avatar_path'] = $newAvatarPath;
         }
 
-        DB::transaction(function () use ($user, $updates, $personData, $now) {
+        DB::transaction(function () use ($user, $updates, $personData, $staffData, $studentData, $now) {
             DB::table('users')->where('id', $user->id)->update($updates);
 
             $personProfile = DB::table('person_profiles')->where('user_id', $user->id)->exists();
@@ -396,6 +469,23 @@ class AccountProfileController extends Controller
                     'user_id' => $user->id,
                     'created_at' => $now,
                 ]);
+            }
+
+            // Data guru/pegawai & siswa: simpan bila sesuai role atau ada field yang diisi
+            $targets = [];
+            if ($user->role === 'teacher' || array_filter($staffData)) {
+                $targets['staff_profiles'] = $staffData;
+            }
+            if ($user->role === 'student' || array_filter($studentData)) {
+                $targets['student_profiles'] = $studentData;
+            }
+            foreach ($targets as $table => $payload) {
+                $row = $payload + ['updated_at' => $now];
+                if (DB::table($table)->where('user_id', $user->id)->exists()) {
+                    DB::table($table)->where('user_id', $user->id)->update($row);
+                } else {
+                    DB::table($table)->insert($row + ['user_id' => $user->id, 'created_at' => $now]);
+                }
             }
         });
 

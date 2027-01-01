@@ -49,6 +49,9 @@ Route::middleware(['auth', 'role:admin', 'permission:admin.access'])->prefix('ad
     Route::post('/roster/{id}', [RosterController::class, 'update'])->name('admin.roster.update');
 
     Route::get('/classes', [SchoolClassController::class, 'index']);
+    Route::get('/classes/teacher-search', [SchoolClassController::class, 'teacherSearch']);
+    Route::get('/classes/print', [SchoolClassController::class, 'printClasses']);
+    Route::get('/classes/export', [SchoolClassController::class, 'exportClasses']);
     Route::post('/classes', [SchoolClassController::class, 'store']);
     Route::get('/classes/{id}/edit', [SchoolClassController::class, 'edit']);
     Route::post('/classes/{id}/edit', [SchoolClassController::class, 'update']);
@@ -127,6 +130,9 @@ Route::middleware(['auth', 'role:admin', 'permission:admin.access'])->prefix('ad
         Route::put('/sekolah/{id}', [SekolahController::class, 'update'])->name('admin.sekolah.update');
         Route::delete('/sekolah/{id}', [SekolahController::class, 'destroy'])->name('admin.sekolah.destroy');
         Route::get('/sekolah/media', [SekolahController::class, 'media'])->name('admin.sekolah.media');
+        Route::post('/sekolah/{id}/level-contents', [SekolahController::class, 'storeLevelContent'])->name('admin.sekolah.level-contents.store');
+        Route::post('/sekolah/level-contents/{id}/toggle', [SekolahController::class, 'toggleLevelContent'])->name('admin.sekolah.level-contents.toggle');
+        Route::delete('/sekolah/level-contents/{id}', [SekolahController::class, 'destroyLevelContent'])->name('admin.sekolah.level-contents.destroy');
     });
 
     // Pengaturan Antrean & OCR: khusus Super Admin (dicek di controller, menu hanya tampil untuk Super Admin)
@@ -163,8 +169,12 @@ Route::middleware(['auth', 'role:admin', 'permission:admin.access'])->prefix('ad
     Route::middleware('permission:group.members.manage')->group(function () {
         Route::get('/group/{id}/users', [GroupController::class, 'users'])->name('admin.group.users');
         Route::post('/group/{id}/users', [GroupController::class, 'syncUsers'])->name('admin.group.users.sync');
+        Route::post('/group/users/{id}/level-access', [GroupController::class, 'syncLevelAccess'])->name('admin.group.user.level-access.sync');
         Route::get('/group/users/{id}/menus', [GroupController::class, 'userMenus'])->name('admin.group.user.menus');
         Route::post('/group/users/{id}/menus', [GroupController::class, 'syncUserMenus'])->name('admin.group.user.menus.sync');
+        Route::post('/group/menu-users/{menuId}', [GroupController::class, 'syncMenuUsers'])->name('admin.group.menu.users.sync');
+        Route::get('/group/menu-users/{menuId}/search', [GroupController::class, 'searchMenuUsers'])->name('admin.group.menu.users.search');
+        Route::post('/group/menu-users/{menuId}/revoke', [GroupController::class, 'revokeMenuUsers'])->name('admin.group.menu.users.revoke');
         Route::delete('/group/{id}', [GroupController::class, 'destroy'])->name('admin.group.destroy');
     });
     Route::middleware('permission:menu.view,menu.manage')->group(function () {
@@ -183,6 +193,7 @@ Route::middleware(['auth', 'role:admin', 'permission:admin.access'])->prefix('ad
     Route::get('/organization/classes/{classId}', [OrganizationController::class, 'classDetail'])->middleware('permission:organization.view');
     Route::get('/organization/classes/{classId}/students/{studentId}/detail', [OrganizationController::class, 'studentDetail'])->middleware('permission:organization.view');
     Route::get('/organization/periods', [OrganizationController::class, 'periodsIndex'])->middleware('permission:organization.view');
+    Route::post('/organization/positions/level-toggle', [OrganizationController::class, 'togglePositionLevel'])->middleware('permission:organization.view');
     Route::post('/organization/classes/{classId}/positions/{positionId}/toggle', [OrganizationController::class, 'togglePosition'])->middleware('permission:organization.view');
     Route::post('/organization/classes/{classId}/positions/{positionId}', [OrganizationController::class, 'updatePosition'])->middleware('permission:organization.view');
     Route::post('/organization/classes/{classId}/positions/{positionId}/assign', [OrganizationController::class, 'assignPosition'])->middleware('permission:organization.view');
