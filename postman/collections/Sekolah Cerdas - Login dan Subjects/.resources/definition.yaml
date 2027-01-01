@@ -1,0 +1,5 @@
+$kind: collection
+name: 'Sekolah Cerdas - Login dan Subjects'
+variables:
+  - key: csrf_token
+    value: ''

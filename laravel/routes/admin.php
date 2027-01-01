@@ -17,6 +17,7 @@ use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\RosterController;
 use App\Http\Controllers\Admin\SchoolClassController;
 use App\Http\Controllers\Admin\SchoolOrganizationController;
+use App\Http\Controllers\Admin\SchoolOrganizationOperationsController;
 use App\Http\Controllers\Admin\SekolahController;
 use App\Http\Controllers\Admin\SubjectController;
 use App\Http\Controllers\Admin\TeachingAssignmentController;
@@ -33,7 +34,10 @@ Route::middleware(['auth', 'role:admin', 'permission:admin.access'])->prefix('ad
     Route::get('/alp-downloads', [AlpController::class, 'index'])->name('admin.alp-downloads');
     Route::get('/alp-downloads/assessment/{form}', [AlpController::class, 'assessmentForm'])->name('admin.alp-assessment.form');
     Route::post('/alp-downloads/files/{id}', [AlpController::class, 'updateFile'])->name('admin.alp-files.update');
+    Route::delete('/alp-downloads/files/{id}', [AlpController::class, 'destroyFile'])->name('admin.alp-files.destroy');
     Route::post('/alp-downloads/{category}/upload', [AlpController::class, 'upload'])->name('admin.alp-files.upload');
+    Route::post('/alp-downloads/token/generate', [AlpController::class, 'generateToken'])->name('admin.alp-files.token.generate');
+    Route::post('/alp-downloads/pull', [AlpController::class, 'pull'])->name('admin.alp-files.pull');
     Route::get('/alp-registration-requests', [AlpRegistrationController::class, 'index'])
         ->name('admin.alp-registration.requests.legacy')
         ->middleware('permission:alp.registration.siswa.approve,alp.registration.staff_guru.approve,alp.registration.admin.approve,alp.registration.orang_tua.approve');
@@ -96,6 +100,14 @@ Route::middleware(['auth', 'role:admin', 'permission:admin.access'])->prefix('ad
     Route::post('/school-organizations/{id}/toggle', [SchoolOrganizationController::class, 'toggle']);
     Route::post('/school-organizations/enrollments/{id}', [SchoolOrganizationController::class, 'reviewEnrollment']);
     Route::get('/school-organizations/roster', [SchoolOrganizationController::class, 'roster']);
+    Route::get('/school-organizations/operations', [SchoolOrganizationOperationsController::class, 'index'])->name('admin.school-organizations.operations');
+    Route::post('/school-organizations/operations/programs', [SchoolOrganizationOperationsController::class, 'storeProgram']);
+    Route::post('/school-organizations/operations/programs/{id}', [SchoolOrganizationOperationsController::class, 'updateProgram']);
+    Route::post('/school-organizations/operations/program-tasks', [SchoolOrganizationOperationsController::class, 'storeProgramTask']);
+    Route::post('/school-organizations/operations/meetings', [SchoolOrganizationOperationsController::class, 'storeMeeting']);
+    Route::post('/school-organizations/operations/meetings/{id}', [SchoolOrganizationOperationsController::class, 'updateMeeting']);
+    Route::post('/school-organizations/operations/finance', [SchoolOrganizationOperationsController::class, 'storeFinance']);
+    Route::post('/school-organizations/operations/finance/{id}/approve', [SchoolOrganizationOperationsController::class, 'approveFinance']);
 
     Route::get('/announcements', [AnnouncementController::class, 'index']);
     Route::post('/announcements', [AnnouncementController::class, 'store']);

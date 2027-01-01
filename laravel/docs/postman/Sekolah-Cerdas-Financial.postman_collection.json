@@ -1,0 +1,123 @@
+{
+  "info": {
+    "_postman_id": "2a75c8ee-d0fb-4d02-9f56-5d1e6f1fd7ad",
+    "name": "Sekolah Cerdas - Financial API (Blocked Draft)",
+    "description": "Draft collection. API login/finance authorization is not yet executable: Sanctum is not installed, personal_access_tokens is absent, finance permissions are not registered, and App\\\\Models\\\\FinancialTransaction is missing.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://127.0.0.1:8010" },
+    { "key": "token", "value": "" },
+    { "key": "nomor_induk", "value": "" },
+    { "key": "password", "value": "" },
+    { "key": "student_id", "value": "" },
+    { "key": "class_id", "value": "" },
+    { "key": "academic_year_id", "value": "" },
+    { "key": "transaction_id", "value": "" }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      { "key": "token", "value": "{{token}}", "type": "string" }
+    ]
+  },
+  "item": [
+    {
+      "name": "01. Login",
+      "request": {
+        "auth": { "type": "noauth" },
+        "method": "POST",
+        "header": [{ "key": "Accept", "value": "application/json" }],
+        "url": "{{base_url}}/api/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"identifier\": \"{{nomor_induk}}\",\n  \"password\": \"{{password}}\"\n}",
+          "options": { "raw": { "language": "json" } }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "02. Profil pengguna",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Accept", "value": "application/json" }],
+        "url": "{{base_url}}/api/user"
+      },
+      "response": []
+    },
+    {
+      "name": "03. Daftar transaksi",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Accept", "value": "application/json" }],
+        "url": "{{base_url}}/api/financial-transactions"
+      },
+      "response": []
+    },
+    {
+      "name": "04. Tambah transaksi",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Accept", "value": "application/json" }],
+        "url": "{{base_url}}/api/financial-transactions",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"type\": \"pemasukan\",\n  \"sub_type\": \"spp\",\n  \"amount\": 500000,\n  \"description\": \"SPP Januari 2027\",\n  \"student_id\": {{student_id}},\n  \"class_id\": {{class_id}},\n  \"academic_year_id\": {{academic_year_id}}\n}",
+          "options": { "raw": { "language": "json" } }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "05. Detail transaksi",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Accept", "value": "application/json" }],
+        "url": "{{base_url}}/api/financial-transactions/{{transaction_id}}"
+      },
+      "response": []
+    },
+    {
+      "name": "06. Update transaksi",
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Accept", "value": "application/json" }],
+        "url": "{{base_url}}/api/financial-transactions/{{transaction_id}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"amount\": 500000,\n  \"description\": \"SPP Januari 2027\",\n  \"status\": \"verifikasi\"\n}",
+          "options": { "raw": { "language": "json" } }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "07. Delete transaksi",
+      "request": {
+        "method": "DELETE",
+        "header": [{ "key": "Accept", "value": "application/json" }],
+        "url": "{{base_url}}/api/financial-transactions/{{transaction_id}}"
+      },
+      "response": []
+    },
+    {
+      "name": "08. Summary keuangan",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Accept", "value": "application/json" }],
+        "url": "{{base_url}}/api/financial/summary/{{academic_year_id}}"
+      },
+      "response": []
+    },
+    {
+      "name": "09. Logout",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Accept", "value": "application/json" }],
+        "url": "{{base_url}}/api/logout"
+      },
+      "response": []
+    }
+  ]
+}

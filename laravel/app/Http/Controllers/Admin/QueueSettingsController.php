@@ -29,6 +29,8 @@ class QueueSettingsController extends Controller
 
         $statusFilter = (string) $request->input('status', '');
         $typeFilter = (string) $request->input('job_type', '');
+        $dateFrom = (string) $request->input('date_from', '');
+        $dateTo = (string) $request->input('date_to', '');
 
         $runsQuery = DB::table('assignment_job_runs as r')
             ->leftJoin('users as a', 'a.id', '=', 'r.actor_id')
@@ -38,6 +40,12 @@ class QueueSettingsController extends Controller
         }
         if ($typeFilter !== '') {
             $runsQuery->where('r.job_type', $typeFilter);
+        }
+        if ($dateFrom !== '') {
+            $runsQuery->whereDate('r.created_at', '>=', $dateFrom);
+        }
+        if ($dateTo !== '') {
+            $runsQuery->whereDate('r.created_at', '<=', $dateTo);
         }
         $runs = $runsQuery->orderByDesc('r.id')->paginate(25)->withQueryString();
 
@@ -57,7 +65,7 @@ class QueueSettingsController extends Controller
             $jobsInQueue = 0;
         }
 
-        return view('admin.queue-settings', compact('settings', 'runs', 'counts', 'jobsInQueue', 'statusFilter', 'typeFilter'));
+        return view('admin.queue-settings', compact('settings', 'runs', 'counts', 'jobsInQueue', 'statusFilter', 'typeFilter', 'dateFrom', 'dateTo'));
     }
 
     public function update(Request $request)

@@ -1,0 +1,19 @@
+$kind: http-request
+name: ""
+description: ""
+url: http://127.0.0.1:8010/alp/registration
+method: POST
+body:
+  type: json
+  content: "{\r
+
+    \  \"code\": \"IPA01\",\r
+
+    \  \"name\": \"Fisika\",\r
+
+    \  \"level_id\": \"1\",      // ID jenjang dari tabel levels\r
+
+    \  \"jurusan\": \"IPA\"     // Kolom baru tadi\r
+
+    }"
+order: 1000

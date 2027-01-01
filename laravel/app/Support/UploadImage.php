@@ -17,7 +17,10 @@ class UploadImage
         UploadedFile $file,
         string $prefix,
         string $directory = 'sekolah_media',
-        ?int $maxDimension = null
+        ?int $maxDimension = null,
+        float $cropX = 0.5,
+        float $cropY = 0.5,
+        bool $cropToSquare = false
     ): ?string
     {
         if (! preg_match('/^[A-Za-z0-9_-]+$/', $directory)) {
@@ -47,14 +50,38 @@ class UploadImage
         $scale = $maxDimension === null ? 1 : min(1, $maxDimension / max($w, $h));
         $targetWidth = max(1, (int) round($w * $scale));
         $targetHeight = max(1, (int) round($h * $scale));
+        $sourceX = 0;
+        $sourceY = 0;
+        $sourceWidth = $w;
+        $sourceHeight = $h;
+        if ($cropToSquare && $maxDimension !== null) {
+            $cropX = min(1, max(0, $cropX));
+            $cropY = min(1, max(0, $cropY));
+            $scale = max($maxDimension / $w, $maxDimension / $h);
+            $sourceSize = min($w, $h);
+            $overflowX = max(0, $w - $sourceSize);
+            $overflowY = max(0, $h - $sourceSize);
+            $sourceX = (int) round($overflowX * $cropX);
+            $sourceY = (int) round($overflowY * $cropY);
+            $sourceWidth = $sourceSize;
+            $sourceHeight = $sourceSize;
+            $targetWidth = $targetHeight = $maxDimension;
+        }
         $target = imagecreatetruecolor($targetWidth, $targetHeight);
         // latar putih agar alpha PNG tidak menjadi hitam
         imagefilledrectangle($target, 0, 0, $targetWidth, $targetHeight, imagecolorallocate($target, 255, 255, 255));
-        if ($maxDimension === null) {
-            imagecopy($target, $source, 0, 0, 0, 0, $w, $h);
-        } else {
-            imagecopyresampled($target, $source, 0, 0, 0, 0, $targetWidth, $targetHeight, $w, $h);
-        }
+        imagecopyresampled(
+            $target,
+            $source,
+            0,
+            0,
+            $sourceX,
+            $sourceY,
+            $targetWidth,
+            $targetHeight,
+            $sourceWidth,
+            $sourceHeight
+        );
 
         $name = $prefix . '_' . Str::random(8) . '.webp';
         $path = $dir . '/' . $name;

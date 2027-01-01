@@ -90,7 +90,7 @@
 </section>
 
 <section class="panel" aria-labelledby="organizations-heading">
-  <div class="panel-head"><div><h2 id="organizations-heading">Daftar organisasi</h2><p>{{ $organizations->count() }} organisasi.</p></div><a class="btn btn-light" href="/admin/school-organizations/roster">Lihat organisasi siswa</a></div>
+  <div class="panel-head"><div><h2 id="organizations-heading">Daftar organisasi</h2><p>{{ $organizations->count() }} organisasi.</p></div><div class="form-actions"><a class="btn btn-primary" href="/admin/school-organizations/operations">Operasional Organisasi</a><a class="btn btn-light" href="/admin/school-organizations/roster">Lihat organisasi siswa</a></div></div>
   <div class="table-wrap"><table class="table">
     <caption>Daftar organisasi sekolah</caption>
     <thead><tr><th scope="col">Organisasi</th><th scope="col">Rincian</th><th scope="col">Pengurus</th><th scope="col">Anggota</th><th scope="col">Dokumen</th><th scope="col">Status &amp; aksi</th></tr></thead>
@@ -138,6 +138,7 @@
     @forelse($pending as $enrollment)
       <tr><td>{{ $enrollment->identifier }}</td><td>{{ $enrollment->full_name }}</td><td>{{ $enrollment->organization_name }}</td><td>{{ $enrollment->created_at }}</td>
         <td><form method="post" action="/admin/school-organizations/enrollments/{{ $enrollment->id }}">@csrf
+          <input type="text" name="review_note" maxlength="1000" placeholder="Catatan tinjauan">
           <button class="btn btn-primary btn-xs" type="submit" name="decision" value="approve">Setujui</button>
           <button class="btn btn-ghost btn-xs" type="submit" name="decision" value="reject">Tolak</button>
         </form></td></tr>

@@ -19,6 +19,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/school-background', [SchoolBrandController::class, 'background'])->name('school.background');
     Route::get('/account/profile/details', [AccountProfileController::class, 'details'])->name('account.profile.details');
     Route::get('/account/avatar', [AccountProfileController::class, 'avatar'])->name('account.avatar');
+    Route::get('/account/signature', [AccountProfileController::class, 'signature'])->name('account.signature');
     Route::post('/account/profile', [AccountProfileController::class, 'update'])->name('account.profile.update');
     Route::post('/account/view-level', [AccountProfileController::class, 'setViewLevel'])->name('account.view.level');
 

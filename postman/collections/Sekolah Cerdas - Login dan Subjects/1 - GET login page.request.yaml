@@ -1,0 +1,32 @@
+$kind: http-request
+method: GET
+url: '{{base_url}}/login'
+order: 1000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      const html = pm.response.text();
+      let token = null;
+
+      const inputMatch = html.match(/name="_token"\s+value="([^"]+)"/);
+      if (inputMatch) {
+        token = inputMatch[1];
+      } else {
+        const metaMatch = html.match(/<meta\s+name="csrf-token"\s+content="([^"]+)"/);
+        if (metaMatch) {
+          token = metaMatch[1];
+        }
+      }
+
+      if (token) {
+        pm.collectionVariables.set('csrf_token', token);
+      }
+
+      pm.test('Status is 200', function () {
+        pm.response.to.have.status(200);
+      });
+
+      pm.test('CSRF token found', function () {
+        pm.expect(token, 'csrf token').to.be.a('string').and.not.empty;
+      });

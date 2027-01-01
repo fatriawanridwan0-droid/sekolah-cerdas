@@ -376,6 +376,19 @@
           </div>
         </div>
 
+        <div class="profile-signature-row">
+          <div>
+            <label for="profileSignatureCanvas">Tanda tangan</label>
+            <canvas id="profileSignatureCanvas" width="600" height="180" aria-label="Area tanda tangan" style="width:100%;max-width:600px;height:180px;border:1px solid #cbd5e1;border-radius:12px;background:#fff;touch-action:none;"></canvas>
+            <input type="hidden" name="signature_data" id="profileSignatureData">
+            <input type="hidden" name="signature_delete" id="profileSignatureDelete" value="0">
+            <div style="display:flex;gap:8px;margin-top:8px;">
+              <button type="button" class="btn btn-light btn-sm" id="profileSignatureClear">Hapus tanda tangan</button>
+            </div>
+            <small>Gambar tanda tangan ulang jika ingin memperbarui. Tanda tangan akan disimpan sebagai WebP.</small>
+          </div>
+        </div>
+
         <div class="profile-form-actions">
           <button type="submit" class="btn btn-primary">Simpan Profil</button>
           <button type="button" class="btn btn-ghost" id="profileCancelButton">Batal</button>
@@ -799,6 +812,77 @@
       var fileInput = document.getElementById('profileAvatarInput');
       var preview = document.getElementById('profileAvatarPreview');
       var placeholder = document.getElementById('profileAvatarPlaceholder');
+      var signatureCanvas = document.getElementById('profileSignatureCanvas');
+      var signatureContext = signatureCanvas ? signatureCanvas.getContext('2d') : null;
+      var signatureData = document.getElementById('profileSignatureData');
+      var signatureDelete = document.getElementById('profileSignatureDelete');
+      var signatureClear = document.getElementById('profileSignatureClear');
+      var signatureDrawing = false;
+      var signatureHasStroke = false;
+      var signatureLastPoint = null;
+
+      if (signatureCanvas && signatureContext) {
+        signatureContext.lineWidth = 3;
+        signatureContext.lineCap = 'round';
+        signatureContext.lineJoin = 'round';
+        signatureContext.strokeStyle = '#0f172a';
+
+        var signatureImage = new Image();
+        signatureImage.onload = function() {
+          signatureContext.drawImage(signatureImage, 0, 0, signatureCanvas.width, signatureCanvas.height);
+        };
+        signatureImage.src = '{{ route('account.signature') }}';
+
+        function signaturePoint(event) {
+          var rect = signatureCanvas.getBoundingClientRect();
+          return {
+            x: (event.clientX - rect.left) * (signatureCanvas.width / rect.width),
+            y: (event.clientY - rect.top) * (signatureCanvas.height / rect.height)
+          };
+        }
+
+        signatureCanvas.addEventListener('pointerdown', function(event) {
+          signatureDrawing = true;
+          signatureHasStroke = true;
+          signatureDelete.value = '0';
+          signatureLastPoint = signaturePoint(event);
+          signatureCanvas.setPointerCapture(event.pointerId);
+        });
+        signatureCanvas.addEventListener('pointermove', function(event) {
+          if (!signatureDrawing) return;
+          var point = signaturePoint(event);
+          signatureContext.beginPath();
+          signatureContext.moveTo(signatureLastPoint.x, signatureLastPoint.y);
+          signatureContext.lineTo(point.x, point.y);
+          signatureContext.stroke();
+          signatureLastPoint = point;
+        });
+        function stopSignature(event) {
+          if (!signatureDrawing) return;
+          signatureDrawing = false;
+          signatureLastPoint = null;
+          if (event && signatureCanvas.hasPointerCapture(event.pointerId)) {
+            signatureCanvas.releasePointerCapture(event.pointerId);
+          }
+        }
+        signatureCanvas.addEventListener('pointerup', stopSignature);
+        signatureCanvas.addEventListener('pointercancel', stopSignature);
+        signatureClear.addEventListener('click', function() {
+          signatureContext.clearRect(0, 0, signatureCanvas.width, signatureCanvas.height);
+          signatureData.value = '';
+          signatureDelete.value = '1';
+          signatureHasStroke = false;
+        });
+
+        var profileForm = document.querySelector('.profile-form');
+        if (profileForm) {
+          profileForm.addEventListener('submit', function() {
+            if (signatureHasStroke) {
+              signatureData.value = signatureCanvas.toDataURL('image/webp', 0.85);
+            }
+          });
+        }
+      }
       var initialPreview = preview ? preview.getAttribute('src') : '';
       var previewWasHidden = preview ? preview.hidden : true;
       var objectUrl = null;

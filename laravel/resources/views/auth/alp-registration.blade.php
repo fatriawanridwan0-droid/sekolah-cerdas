@@ -14,7 +14,7 @@
       </div>
     @endif
 
-    <form method="post" action="/alp/registration" id="alp-registration-form">
+    <form method="post" action="/alp/registration" id="alp-registration-form" enctype="multipart/form-data">
       @csrf
 
       <fieldset class="alp-form-section">
@@ -74,7 +74,36 @@
         <legend>5. Data khusus Siswa</legend>
         <div class="alp-form-grid">
           <label>NISN<input name="nisn" value="{{ old('nisn') }}" maxlength="30"></label>
-          <label>Kelas <span class="required">*</span><select name="class_id"><option value="">-- Pilih kelas --</option>@foreach($classes as $class)<option value="{{ $class->id }}" @selected((string) old('class_id') === (string) $class->id)>{{ $class->level_code }} - {{ $class->name }} ({{ $class->year_name }})</option>@endforeach</select></label>
+          <label>Jenjang sekolah <span class="required">*</span>
+            <select name="school_level" id="alp-school-level">
+              <option value="">-- Pilih jenjang --</option>
+              @foreach($levels as $level)
+                <option value="{{ $level }}" @selected(old('school_level') === $level)>{{ $level }}</option>
+              @endforeach
+            </select>
+          </label>
+          <label>Tipe kelas <span class="required">*</span>
+            <select name="class_type">
+              <option value="">-- Pilih tipe kelas --</option>
+              <option value="umum" @selected(old('class_type') === 'umum')>Umum</option>
+              <option value="vip" @selected(old('class_type') === 'vip')>VIP</option>
+            </select>
+          </label>
+          <label id="alp-major-field" hidden>Jurusan <span class="required">*</span>
+            <select name="major" id="alp-major">
+              <option value="">-- Pilih jurusan --</option>
+              <optgroup label="SMA" id="alp-major-sma">
+                @foreach($smaMajors as $major)
+                  <option value="{{ $major }}" @selected(old('major') === $major)>{{ $major }}</option>
+                @endforeach
+              </optgroup>
+              <optgroup label="SMK" id="alp-major-smk">
+                @foreach($smkMajors as $major)
+                  <option value="{{ $major }}" @selected(old('major') === $major)>{{ $major }}</option>
+                @endforeach
+              </optgroup>
+            </select>
+          </label>
           <label>Tahun masuk<input type="number" name="entry_year" value="{{ old('entry_year') }}" min="2000" max="2100"></label>
           <label>Asal sekolah<input name="origin_school" value="{{ old('origin_school') }}" maxlength="150"></label>
         </div>
@@ -116,6 +145,32 @@
         </div>
       </fieldset>
 
+      <fieldset class="alp-form-section">
+        <legend>6. Foto profil dan tanda tangan</legend>
+        <div class="alp-form-grid">
+          <div>
+            <label for="alp-avatar">Foto profil</label>
+            <input type="file" id="alp-avatar" name="avatar" accept="image/jpeg,image/png,image/gif,image/webp,image/bmp">
+            <small class="muted">Foto dikompres ke WebP saat disimpan.</small>
+            <div id="alp-avatar-cropper" class="alp-avatar-cropper" hidden>
+              <img id="alp-avatar-preview" alt="Geser foto untuk mengatur bagian yang terlihat" draggable="false">
+            </div>
+            <small id="alp-avatar-crop-help" class="muted" hidden>Geser foto untuk memilih bagian yang terlihat.</small>
+            <input type="hidden" name="avatar_crop_x" id="alp-avatar-crop-x" value="0.5">
+            <input type="hidden" name="avatar_crop_y" id="alp-avatar-crop-y" value="0.5">
+          </div>
+          <div class="alp-span-2">
+            <label>Tanda tangan <span class="required">*</span></label>
+            <canvas id="alp-signature-canvas" width="600" height="180" aria-label="Area tanda tangan" style="width:100%;height:180px;border:1px solid #cbd5e1;border-radius:12px;background:#fff;touch-action:none;"></canvas>
+            <input type="hidden" name="signature_data" id="alp-signature-data">
+            <div class="alp-form-actions" style="margin-top:8px;">
+              <button type="button" class="btn btn-light btn-sm" id="alp-signature-clear">Hapus tanda tangan</button>
+            </div>
+            <small class="muted">Tulis tanda tangan langsung pada kotak di atas menggunakan mouse atau layar sentuh.</small>
+          </div>
+        </div>
+      </fieldset>
+
       <div class="form-actions alp-form-actions">
         <button type="submit" class="btn btn-primary">Kirim Permohonan</button>
         <a href="/login" class="btn btn-light">Kembali ke Login</a>
@@ -134,6 +189,10 @@
 .alp-span-2{grid-column:1/-1}
 .alp-role-section:not([hidden]){border-color:#c7d2fe;background:#f8fafc}
 .alp-form-actions{justify-content:flex-end}
+.alp-form-section input[type="file"]{padding:10px}
+.alp-avatar-cropper{position:relative;width:240px;height:240px;min-height:240px;margin-top:10px;overflow:hidden;border-radius:50%;background:#e2e8f0;cursor:grab;touch-action:none;user-select:none;line-height:0}
+.alp-avatar-cropper:active{cursor:grabbing}
+.alp-avatar-cropper img{position:absolute;left:0;top:0;max-width:none;width:auto;height:auto;pointer-events:none;will-change:transform}
 @media(max-width:720px){.alp-form-grid{grid-template-columns:1fr}.alp-span-2{grid-column:auto}}
 </style>
 
@@ -142,6 +201,171 @@
   var typeSelect = document.getElementById('alp-account-type');
   var identifierLabel = document.getElementById('alp-identifier-label');
   var familyFields = document.querySelectorAll('.alp-family-field');
+  var schoolLevel = document.getElementById('alp-school-level');
+  var majorField = document.getElementById('alp-major-field');
+  var majorSelect = document.getElementById('alp-major');
+  var smaMajorGroup = document.getElementById('alp-major-sma');
+  var smkMajorGroup = document.getElementById('alp-major-smk');
+  var avatarInput = document.getElementById('alp-avatar');
+  var avatarPreview = document.getElementById('alp-avatar-preview');
+  var avatarCropper = document.getElementById('alp-avatar-cropper');
+  var avatarCropHelp = document.getElementById('alp-avatar-crop-help');
+  var avatarCropX = document.getElementById('alp-avatar-crop-x');
+  var avatarCropY = document.getElementById('alp-avatar-crop-y');
+  var avatarObjectUrl = null;
+  var avatarImageWidth = 0;
+  var avatarImageHeight = 0;
+  var avatarScale = 1;
+  var avatarOffsetX = 0;
+  var avatarOffsetY = 0;
+  var avatarDragStart = null;
+  var avatarLoader = null;
+
+  function clamp(value, min, max) {
+    return Math.min(max, Math.max(min, value));
+  }
+
+  function updateAvatarCrop() {
+    var overflowX = Math.max(0, avatarImageWidth * avatarScale - avatarCropper.clientWidth);
+    var overflowY = Math.max(0, avatarImageHeight * avatarScale - avatarCropper.clientHeight);
+    avatarOffsetX = clamp(avatarOffsetX, -overflowX, 0);
+    avatarOffsetY = clamp(avatarOffsetY, -overflowY, 0);
+    avatarPreview.style.transform = 'translate(' + avatarOffsetX + 'px,' + avatarOffsetY + 'px)';
+    avatarCropX.value = overflowX ? (-avatarOffsetX / overflowX).toFixed(4) : '0.5';
+    avatarCropY.value = overflowY ? (-avatarOffsetY / overflowY).toFixed(4) : '0.5';
+  }
+
+  function positionAvatarCover() {
+    avatarPreview.style.display = 'block';
+    avatarScale = Math.max(
+      avatarCropper.clientWidth / avatarImageWidth,
+      avatarCropper.clientHeight / avatarImageHeight
+    );
+    avatarPreview.style.width = (avatarImageWidth * avatarScale) + 'px';
+    avatarPreview.style.height = (avatarImageHeight * avatarScale) + 'px';
+    avatarOffsetX = -(avatarPreview.offsetWidth - avatarCropper.clientWidth) / 2;
+    avatarOffsetY = -(avatarPreview.offsetHeight - avatarCropper.clientHeight) / 2;
+    updateAvatarCrop();
+  }
+
+  avatarCropper.addEventListener('pointerdown', function(event) {
+    avatarDragStart = { x: event.clientX, y: event.clientY, offsetX: avatarOffsetX, offsetY: avatarOffsetY };
+    avatarCropper.setPointerCapture(event.pointerId);
+  });
+  avatarCropper.addEventListener('pointermove', function(event) {
+    if (!avatarDragStart) return;
+    avatarOffsetX = avatarDragStart.offsetX + event.clientX - avatarDragStart.x;
+    avatarOffsetY = avatarDragStart.offsetY + event.clientY - avatarDragStart.y;
+    updateAvatarCrop();
+  });
+  function stopAvatarDrag(event) {
+    avatarDragStart = null;
+    if (event && avatarCropper.hasPointerCapture(event.pointerId)) {
+      avatarCropper.releasePointerCapture(event.pointerId);
+    }
+  }
+  avatarCropper.addEventListener('pointerup', stopAvatarDrag);
+  avatarCropper.addEventListener('pointercancel', stopAvatarDrag);
+  var signatureCanvas = document.getElementById('alp-signature-canvas');
+  var signatureData = document.getElementById('alp-signature-data');
+  var signatureClear = document.getElementById('alp-signature-clear');
+  var signatureContext = signatureCanvas.getContext('2d');
+  var drawing = false;
+  var signatureHasStroke = false;
+  var lastPoint = null;
+
+  function syncMajor() {
+    var showMajor = typeSelect.value === 'siswa'
+      && ['SMA', 'SMK'].includes(schoolLevel.value);
+    majorField.hidden = !showMajor;
+    majorSelect.disabled = !showMajor;
+    majorSelect.required = showMajor;
+    smaMajorGroup.hidden = schoolLevel.value !== 'SMA';
+    smkMajorGroup.hidden = schoolLevel.value !== 'SMK';
+    if (showMajor) {
+      var selectedGroup = schoolLevel.value === 'SMA' ? smaMajorGroup : smkMajorGroup;
+      majorSelect.value = selectedGroup.querySelector('option')?.value || '';
+    }
+  }
+
+  function pointFromEvent(event) {
+    var rect = signatureCanvas.getBoundingClientRect();
+    return {
+      x: (event.clientX - rect.left) * (signatureCanvas.width / rect.width),
+      y: (event.clientY - rect.top) * (signatureCanvas.height / rect.height)
+    };
+  }
+
+  signatureContext.lineWidth = 3;
+  signatureContext.lineCap = 'round';
+  signatureContext.lineJoin = 'round';
+  signatureContext.strokeStyle = '#0f172a';
+
+  signatureCanvas.addEventListener('pointerdown', function(event) {
+    drawing = true;
+    signatureHasStroke = true;
+    lastPoint = pointFromEvent(event);
+    signatureCanvas.setPointerCapture(event.pointerId);
+  });
+  signatureCanvas.addEventListener('pointermove', function(event) {
+    if (!drawing) return;
+    var point = pointFromEvent(event);
+    signatureContext.beginPath();
+    signatureContext.moveTo(lastPoint.x, lastPoint.y);
+    signatureContext.lineTo(point.x, point.y);
+    signatureContext.stroke();
+    lastPoint = point;
+  });
+  function stopDrawing(event) {
+    if (!drawing) return;
+    drawing = false;
+    lastPoint = null;
+    if (event && signatureCanvas.hasPointerCapture(event.pointerId)) {
+      signatureCanvas.releasePointerCapture(event.pointerId);
+    }
+  }
+  signatureCanvas.addEventListener('pointerup', stopDrawing);
+  signatureCanvas.addEventListener('pointercancel', stopDrawing);
+  signatureClear.addEventListener('click', function() {
+    signatureContext.clearRect(0, 0, signatureCanvas.width, signatureCanvas.height);
+    signatureData.value = '';
+    signatureHasStroke = false;
+  });
+  avatarInput.addEventListener('change', function() {
+    var file = avatarInput.files && avatarInput.files[0];
+    if (!file) {
+      avatarCropper.hidden = true;
+      avatarCropHelp.hidden = true;
+      return;
+    }
+    if (avatarObjectUrl) URL.revokeObjectURL(avatarObjectUrl);
+    avatarObjectUrl = URL.createObjectURL(file);
+    avatarLoader = new Image();
+    avatarLoader.onload = function() {
+      avatarImageWidth = avatarLoader.naturalWidth;
+      avatarImageHeight = avatarLoader.naturalHeight;
+      avatarCropper.hidden = false;
+      avatarCropHelp.hidden = false;
+      avatarPreview.src = avatarObjectUrl;
+      requestAnimationFrame(positionAvatarCover);
+    };
+    avatarLoader.onerror = function() {
+      avatarCropper.hidden = true;
+      avatarCropHelp.hidden = true;
+      alert('Foto tidak dapat dibaca. Silakan pilih gambar lain.');
+    };
+    avatarLoader.src = avatarObjectUrl;
+  });
+
+  document.getElementById('alp-registration-form').addEventListener('submit', function(event) {
+    if (!signatureHasStroke) {
+      event.preventDefault();
+      alert('Silakan buat tanda tangan sebelum mengirim permohonan.');
+      return;
+    }
+    signatureData.value = signatureCanvas.toDataURL('image/webp', 0.85);
+  });
+
   var panels = ['siswa','staff-guru','admin','orang-tua'].map(function (type) {
     return document.getElementById('alp-' + type);
   });
@@ -160,6 +384,7 @@
       selected.hidden = false;
       selected.querySelectorAll('input,select').forEach(function (field) { field.disabled = false; });
     }
+    syncMajor();
     var oldIdentifier = identifierLabel.querySelector('input')?.value || '';
     identifierLabel.innerHTML = value === 'siswa'
       ? 'NIS/NISN <span class="required">*</span><input name="identifier" maxlength="40" required>'
@@ -171,6 +396,7 @@
   identifierLabel.querySelector('input').value = oldIdentifier;
   }
   typeSelect.addEventListener('change', syncForm);
+  schoolLevel.addEventListener('change', syncMajor);
   syncForm();
 })();
 </script>

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Shared;
 
 use App\Http\Controllers\Controller;
 use App\Support\Audit;
+use App\Support\DocSign;
 use App\Support\UploadImage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -117,6 +118,7 @@ class AccountProfileController extends Controller
                     $field('Akun dibuat', $user->created_at),
                     $field('Terakhir diperbarui', $user->updated_at),
                     $field('Foto profil', $user->avatar_path ? 'Sudah diunggah' : 'Belum diunggah'),
+                    $field('Tanda tangan', DocSign::signatureFile((int) $user->id) ? 'Sudah diatur' : 'Belum diatur'),
                 ],
             ],
             [
@@ -278,6 +280,17 @@ class AccountProfileController extends Controller
         ]);
     }
 
+    public function signature(Request $request)
+    {
+        $path = DocSign::signatureFile((int) $request->user()->id);
+        abort_if(! $path, 404);
+
+        return response()->file($path, [
+            'Content-Type' => 'image/webp',
+            'Cache-Control' => 'private, max-age=300',
+        ]);
+    }
+
     public function update(Request $request)
     {
         $user = $request->user();
@@ -321,6 +334,8 @@ class AccountProfileController extends Controller
             'origin_school' => ['nullable', 'string', 'max:150'],
             'student_notes' => ['nullable', 'string', 'max:255'],
             'avatar' => ['nullable', 'image', 'mimes:jpg,jpeg,png,gif,webp,bmp', 'max:5120'],
+            'signature_data' => ['nullable', 'string', 'regex:/^data:image\\/webp;base64,[A-Za-z0-9+\\/=]+$/', 'max:500000'],
+            'signature_delete' => ['nullable', 'boolean'],
         ], [], [
             'full_name' => 'nama lengkap',
             'username' => 'username',
@@ -361,6 +376,7 @@ class AccountProfileController extends Controller
             'origin_school' => 'asal sekolah',
             'student_notes' => 'catatan data siswa',
             'avatar' => 'foto profil',
+            'signature_data' => 'tanda tangan',
         ]);
 
         if ($validator->fails()) {
@@ -417,6 +433,16 @@ class AccountProfileController extends Controller
             if ($newAvatarPath === null) {
                 return back()->withErrors([
                     'avatar' => 'Foto tidak dapat diproses. Silakan pilih gambar lain.',
+                ], 'profile')->withInput();
+            }
+        }
+
+        if ($request->boolean('signature_delete')) {
+            DocSign::delete((int) $user->id);
+        } elseif (filled($data['signature_data'] ?? null)) {
+            if (! DocSign::storeDataUri((int) $user->id, (string) $data['signature_data'])) {
+                return back()->withErrors([
+                    'signature_data' => 'Tanda tangan tidak dapat diproses. Silakan buat ulang.',
                 ], 'profile')->withInput();
             }
         }
@@ -523,6 +549,7 @@ class AccountProfileController extends Controller
                 'provinsi',
                 'postal_code',
                 $newAvatarPath !== null ? 'avatar' : null,
+                $request->boolean('signature_delete') || filled($data['signature_data'] ?? null) ? 'signature' : null,
             ])),
         ]);
 

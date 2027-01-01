@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\Hash;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -71,12 +72,58 @@ class AlpController extends Controller
         return view('shared.alp-downloads', [
             'categories' => self::CATEGORIES,
             'files' => $files,
+            'downloadTokenConfigured' => DB::table('alp_download_tokens')->exists(),
             'assessmentForms' => [
                 'pendaftaran-siswa' => 'Formulir Pendaftaran Siswa',
                 'pendaftaran-staff-guru' => 'Formulir Pendaftaran Staff/Guru',
                 'pendaftaran-akun-admin' => 'Formulir Pendaftaran Akun Admin',
                 'pendaftaran-akun-orang-tua' => 'Formulir Pendaftaran Akun Orang Tua',
             ],
+        ]);
+    }
+
+    public function generateToken(Request $request)
+    {
+        abort_unless(app(PermissionService::class)->isSuperAdmin($request->user()), 403);
+
+        $token = 'ALP-'.Str::upper(Str::random(12));
+        DB::table('alp_download_tokens')->delete();
+        DB::table('alp_download_tokens')->insert([
+            'token_hash' => Hash::make($token),
+            'generated_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return back()->with('flash', [
+            'type' => 'success',
+            'message' => 'Token ALP baru: '.$token,
+        ]);
+    }
+
+    public function pull(Request $request)
+    {
+        abort_unless(app(PermissionService::class)->isSuperAdmin($request->user()), 403);
+
+        $data = $request->validate([
+            'category' => ['required', 'in:assessment,laporan,printout'],
+            'slug' => ['required', 'string', 'max:150'],
+            'token' => ['required', 'string'],
+        ]);
+
+        $storedToken = DB::table('alp_download_tokens')->first();
+        abort_if(! $storedToken || ! Hash::check($data['token'], $storedToken->token_hash), 422, 'Token ALP tidak valid.');
+
+        $file = DB::table('alp_files')
+            ->where('category', $data['category'])
+            ->where('slug', $data['slug'])
+            ->where('is_active', 1)
+            ->first();
+        abort_if(! $file, 404, 'File ALP aktif dengan slug tersebut tidak ditemukan.');
+
+        return redirect()->route('alp.download', [
+            'category' => $file->category,
+            'filename' => $file->filename,
         ]);
     }
 
@@ -100,6 +147,20 @@ class AlpController extends Controller
         ]);
 
         return back()->with('flash', ['type' => 'success', 'message' => 'Metadata file ALP diperbarui.']);
+    }
+
+    public function destroyFile(Request $request, int $id)
+    {
+        abort_unless(app(PermissionService::class)->isSuperAdmin($request->user()), 403);
+
+        $file = DB::table('alp_files')->where('id', $id)->first();
+        abort_if(! $file, 404);
+
+        $path = 'alp/'.$file->category.'/'.$file->filename;
+        Storage::disk('local')->delete($path);
+        DB::table('alp_files')->where('id', $id)->delete();
+
+        return back()->with('flash', ['type' => 'success', 'message' => 'File ALP berhasil dihapus.']);
     }
 
     public function upload(Request $request, string $category)

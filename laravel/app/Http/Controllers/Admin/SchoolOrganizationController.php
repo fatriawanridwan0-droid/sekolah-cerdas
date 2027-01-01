@@ -202,6 +202,7 @@ class SchoolOrganizationController extends Controller
     {
         $data = $request->validate([
             'decision' => ['required', 'in:approve,reject'],
+            'review_note' => ['nullable', 'string', 'max:1000'],
         ]);
         $membership = DB::table('school_organization_memberships')
             ->where('id', (int) $id)
@@ -214,8 +215,20 @@ class SchoolOrganizationController extends Controller
         $status = $data['decision'] === 'approve' ? 'active' : 'rejected';
         DB::table('school_organization_memberships')->where('id', $membership->id)->update([
             'status' => $status,
+            'review_note' => $data['review_note'] ?? null,
             'reviewed_by' => $request->user()->id,
             'reviewed_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('school_organization_membership_history')->insert([
+            'membership_id' => $membership->id,
+            'organization_id' => $membership->organization_id,
+            'student_id' => $membership->student_id,
+            'from_status' => $membership->status,
+            'to_status' => $status,
+            'note' => $data['review_note'] ?? null,
+            'changed_by' => $request->user()->id,
+            'created_at' => now(),
             'updated_at' => now(),
         ]);
         Audit::log($request, 'school_organization.enrollment_reviewed', 'school_organization_membership', $membership->id, ['status' => $status]);

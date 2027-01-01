@@ -53,7 +53,7 @@ class AuditLogController extends Controller
             });
         }
 
-        $logs = $query->orderByDesc('al.created_at')->orderByDesc('al.id')->paginate(50)->withQueryString();
+        $logs = $query->orderByDesc('al.created_at')->orderByDesc('al.id')->paginate(10)->withQueryString();
 
         $actors = DB::table('audit_logs as al')
             ->join('users as u', 'u.id', '=', 'al.actor_id')

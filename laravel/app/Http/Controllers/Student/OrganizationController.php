@@ -64,6 +64,7 @@ class OrganizationController extends Controller
         }
         $data = $request->validate([
             'organization_id' => ['required', 'integer', 'exists:school_organizations,id'],
+            'join_reason' => ['nullable', 'string', 'max:1000'],
         ]);
         $organization = DB::table('school_organizations')
             ->where('id', (int) $data['organization_id'])
@@ -85,16 +86,40 @@ class OrganizationController extends Controller
             if ($membership) {
                 DB::table('school_organization_memberships')->where('id', $membership->id)->update([
                     'status' => 'pending',
+                    'join_reason' => $data['join_reason'] ?? null,
                     'reviewed_by' => null,
                     'reviewed_at' => null,
                     'updated_at' => now(),
                 ]);
+                DB::table('school_organization_membership_history')->insert([
+                    'membership_id' => $membership->id,
+                    'organization_id' => $organization->id,
+                    'student_id' => $user->id,
+                    'from_status' => $membership->status,
+                    'to_status' => 'pending',
+                    'note' => $data['join_reason'] ?? null,
+                    'changed_by' => $user->id,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
                 return;
             }
-            DB::table('school_organization_memberships')->insert([
+            $membershipId = DB::table('school_organization_memberships')->insertGetId([
                 'organization_id' => $organization->id,
                 'student_id' => $user->id,
                 'status' => 'pending',
+                'join_reason' => $data['join_reason'] ?? null,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            DB::table('school_organization_membership_history')->insert([
+                'membership_id' => $membershipId,
+                'organization_id' => $organization->id,
+                'student_id' => $user->id,
+                'from_status' => null,
+                'to_status' => 'pending',
+                'note' => $data['join_reason'] ?? null,
+                'changed_by' => $user->id,
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);

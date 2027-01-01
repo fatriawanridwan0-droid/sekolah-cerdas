@@ -15,6 +15,46 @@ use Illuminate\Support\Facades\Schema;
  */
 class DocSign
 {
+    /** Simpan tanda tangan data URI ke WebP. */
+    public static function storeDataUri(int $userId, string $dataUri): bool
+    {
+        if (! preg_match('/^data:image\/webp;base64,(.+)$/is', $dataUri, $matches)) {
+            return false;
+        }
+
+        $binary = base64_decode($matches[1], true);
+        if ($binary === false || $binary === '') {
+            return false;
+        }
+
+        $imageInfo = @getimagesizefromstring($binary);
+        if ($imageInfo === false || ($imageInfo['mime'] ?? '') !== 'image/webp') {
+            return false;
+        }
+
+        $dir = storage_path('app/signatures');
+        if (! is_dir($dir)) {
+            mkdir($dir, 0755, true);
+        }
+
+        foreach (glob($dir . '/user_' . $userId . '.*') ?: [] as $oldFile) {
+            @unlink($oldFile);
+        }
+
+        $path = $dir . '/user_' . $userId . '.webp';
+        return @file_put_contents($path, $binary) !== false;
+    }
+
+    /** Hapus tanda tangan pengguna. */
+    public static function delete(int $userId): void
+    {
+        foreach (glob(storage_path('app/signatures/user_' . $userId . '.*')) ?: [] as $file) {
+            if (is_file($file)) {
+                @unlink($file);
+            }
+        }
+    }
+
     /** Path file TTD pengguna; null bila belum ada. */
     public static function signatureFile(int $userId): ?string
     {

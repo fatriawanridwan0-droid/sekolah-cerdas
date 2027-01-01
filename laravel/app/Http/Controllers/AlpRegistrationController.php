@@ -3,9 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Services\Access\PermissionService;
+use App\Support\DocSign;
+use App\Support\UploadImage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 
 class AlpRegistrationController extends Controller
 {
@@ -16,18 +20,30 @@ class AlpRegistrationController extends Controller
         'orang_tua' => 'Pendaftaran Akun Orang Tua',
     ];
 
+    private const LEVELS = ['PAUD', 'TK', 'SD', 'SMP', 'SMA', 'SMK'];
+
+    private const MAJORS = ['IPA', 'IPS', 'Akuntansi', 'Pemasaran', 'TKJ', 'Otodidak', 'Bahasa', 'Matematika', 'Seni', 'Kesenian'];
+
     public function create()
     {
-        $classes = DB::table('classes as c')
-            ->join('levels as l', 'l.id', '=', 'c.level_id')
-            ->join('academic_years as ay', 'ay.id', '=', 'c.academic_year_id')
-            ->where('ay.is_active', 1)
-            ->select('c.id', 'c.name', 'l.code as level_code', 'ay.name as year_name')
-            ->orderBy('l.id')->orderBy('c.grade_number')->orderBy('c.section')->get();
+        $smkMajors = DB::table('subjects')
+            ->whereNotNull('jurusan')
+            ->where('jurusan', '!=', '')
+            ->distinct()
+            ->orderBy('jurusan')
+            ->pluck('jurusan')
+            ->filter()
+            ->values()
+            ->all();
+        if ($smkMajors === []) {
+            $smkMajors = self::MAJORS;
+        }
 
         return view('auth.alp-registration', [
             'types' => self::TYPES,
-            'classes' => $classes,
+            'levels' => self::LEVELS,
+            'smaMajors' => ['IPA', 'IPS'],
+            'smkMajors' => $smkMajors,
         ]);
     }
 
@@ -41,7 +57,13 @@ class AlpRegistrationController extends Controller
             'phone' => ['nullable', 'string', 'max:30'],
             'password' => ['required', 'string', 'min:10', 'max:100'],
             'password_confirmation' => ['required', 'same:password'],
-            'class_id' => ['nullable', 'integer', 'exists:classes,id'],
+            'school_level' => ['nullable', 'in:PAUD,TK,SD,SMP,SMA,SMK'],
+            'class_type' => ['nullable', 'in:umum,vip'],
+            'major' => ['nullable', 'string', 'max:100'],
+            'avatar' => ['nullable', 'image', 'mimes:jpg,jpeg,png,gif,webp,bmp', 'max:5120'],
+            'avatar_crop_x' => ['nullable', 'numeric', 'between:0,1'],
+            'avatar_crop_y' => ['nullable', 'numeric', 'between:0,1'],
+            'signature_data' => ['required', 'string', 'regex:/^data:image\\/webp;base64,[A-Za-z0-9+\\/=]+$/', 'max:500000'],
             'nip' => ['nullable', 'string', 'max:30'],
             'nisn' => ['nullable', 'string', 'max:30'],
             'nik' => ['nullable', 'string', 'max:30'],
@@ -75,8 +97,17 @@ class AlpRegistrationController extends Controller
             'address' => ['required', 'string', 'max:255'],
         ]);
 
-        if ($data['account_type'] === 'siswa' && empty($data['class_id'])) {
-            return back()->withErrors(['class_id' => 'Kelas wajib dipilih untuk pendaftaran siswa.'])->withInput();
+        if ($data['account_type'] === 'siswa') {
+            if (empty($data['school_level']) || empty($data['class_type'])) {
+                return back()->withErrors([
+                    'school_level' => 'Jenjang sekolah dan tipe kelas wajib dipilih untuk pendaftaran siswa.',
+                ])->withInput();
+            }
+            if (in_array($data['school_level'], ['SMA', 'SMK'], true) && empty($data['major'])) {
+                return back()->withErrors([
+                    'major' => 'Jurusan wajib dipilih untuk siswa SMA atau SMK.',
+                ])->withInput();
+            }
         }
 
         if (in_array($data['account_type'], ['staff_guru', 'admin'], true) && empty($data['identifier'])) {
@@ -92,6 +123,25 @@ class AlpRegistrationController extends Controller
         unset($payload['password_confirmation']);
         $payload['password_hash'] = Hash::make($data['password']);
         unset($payload['password']);
+        unset($payload['avatar']);
+
+        if ($request->hasFile('avatar')) {
+            $avatarPath = UploadImage::store(
+                $request->file('avatar'),
+                'pending_avatar',
+                'alp_registration_avatars',
+                512,
+                (float) ($data['avatar_crop_x'] ?? 0.5),
+                (float) ($data['avatar_crop_y'] ?? 0.5),
+                true
+            );
+            if ($avatarPath === null) {
+                return back()->withErrors([
+                    'avatar' => 'Foto profil tidak dapat diproses. Silakan pilih gambar lain.',
+                ])->withInput();
+            }
+            $payload['avatar_path'] = $avatarPath;
+        }
 
         DB::table('alp_registration_requests')->insert([
             'account_type' => $data['account_type'],
@@ -120,9 +170,17 @@ class AlpRegistrationController extends Controller
         }
 
         $requests = $query->paginate(20)->withQueryString();
+        $classes = DB::table('classes as c')
+            ->join('levels as l', 'l.id', '=', 'c.level_id')
+            ->join('academic_years as ay', 'ay.id', '=', 'c.academic_year_id')
+            ->where('ay.is_active', 1)
+            ->select('c.id', 'c.name', 'l.code as level_code', 'ay.name as year_name')
+            ->orderBy('l.id')->orderBy('c.grade_number')->orderBy('c.section')->get();
+
         return view('admin.alp-registration-requests', [
             'requests' => $requests,
             'types' => self::TYPES,
+            'classes' => $classes,
         ]);
     }
 
@@ -133,6 +191,14 @@ class AlpRegistrationController extends Controller
         $this->authorizeType($request, $registration->account_type);
 
         $payload = json_decode((string) $registration->payload, true, 512, JSON_THROW_ON_ERROR);
+        $validated = $request->validate([
+            'class_id' => $registration->account_type === 'siswa'
+                ? ['required', 'integer', 'exists:classes,id']
+                : ['nullable', 'integer', 'exists:classes,id'],
+        ]);
+        if ($registration->account_type === 'siswa') {
+            $payload['class_id'] = (int) $validated['class_id'];
+        }
 
         DB::transaction(function () use ($registration, $payload, $request) {
             $role = match ($registration->account_type) {
@@ -153,6 +219,25 @@ class AlpRegistrationController extends Controller
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
+
+            if (! empty($payload['avatar_path'])) {
+                $source = base_path($payload['avatar_path']);
+                $targetName = 'avatar_' . (int) $userId . '_' . Str::random(8) . '.webp';
+                $target = storage_path('app/user_avatars/' . $targetName);
+                if (is_file($source)) {
+                    if (! is_dir(dirname($target))) {
+                        mkdir(dirname($target), 0755, true);
+                    }
+                    if (File::move($source, $target)) {
+                        DB::table('users')->where('id', $userId)->update([
+                            'avatar_path' => 'storage/app/user_avatars/' . $targetName,
+                        ]);
+                    }
+                }
+            }
+            if (! empty($payload['signature_data'])) {
+                DocSign::storeDataUri($userId, (string) $payload['signature_data']);
+            }
 
             DB::table('person_profiles')->insertOrIgnore([
                 'user_id' => $userId,
@@ -245,6 +330,14 @@ class AlpRegistrationController extends Controller
         $registration = DB::table('alp_registration_requests')->where('id', $id)->where('status', 'pending')->first();
         abort_if(! $registration, 404);
         $this->authorizeType($request, $registration->account_type);
+
+        $payload = json_decode((string) $registration->payload, true, 512, JSON_THROW_ON_ERROR);
+        if (! empty($payload['avatar_path'])) {
+            $path = base_path($payload['avatar_path']);
+            if (is_file($path)) {
+                File::delete($path);
+            }
+        }
 
         DB::table('alp_registration_requests')->where('id', $id)->update([
             'status' => 'rejected',

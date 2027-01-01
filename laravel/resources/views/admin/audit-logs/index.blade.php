@@ -58,6 +58,9 @@
       <h2>Daftar Log</h2>
       <p>Menampilkan data terbaru dulu. Kolom detail lengkap dibuka via popup.</p>
     </div>
+    <div class="form-actions">
+      <a class="btn btn-light btn-sm" href="/admin/queue-settings">Log Cronjob / Antrean</a>
+    </div>
   </div>
   <div class="table-wrap">
     <table class="table">

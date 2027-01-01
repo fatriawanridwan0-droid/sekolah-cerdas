@@ -1,0 +1,27 @@
+$kind: http-request
+name: ""
+description: ""
+url: http://127.0.0.1:8010/api/register
+method: POST
+headers:
+  key: ""
+body:
+  type: json
+  content: "{\r
+
+    \    \"name\": \"Kepala Sekolah\",\r
+
+    \    \"email\": \"kepala@sekolah.id\",\r
+
+    \    \"username\": \"kepala\",\r
+
+    \    \"password\": \"Test1234\",\r
+
+    \    \"role\": \"admin\",\r
+
+    \    \"profession\": \"administrator_sistem\"\r
+
+    }"
+auth:
+  type: apikey
+order: 1000

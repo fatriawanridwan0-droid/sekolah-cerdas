@@ -25,10 +25,12 @@ class SubjectController extends Controller
             'code' => ['required', 'string', 'min:2', 'max:30'],
             'name' => ['required', 'string', 'min:2', 'max:100'],
             'level_id' => ['nullable', 'integer', 'min:1'],
+            'jurusan' => ['nullable', 'in:IPA,IPS,Akuntansi,Pemasaran,TKJ,Otodidak,Bahasa,Matematika,Seni,Kesenian'],
         ]);
         try {
             $id = DB::table('subjects')->insertGetId([
                 'code' => mb_strtoupper($data['code']), 'name' => $data['name'], 'level_id' => $data['level_id'] ?? null,
+                'jurusan' => $data['jurusan'] ?? null,
             ]);
         } catch (QueryException $e) {
             if ($e->getCode() === '23000') {
@@ -57,12 +59,14 @@ class SubjectController extends Controller
             'code' => ['required', 'string', 'min:2', 'max:30'],
             'name' => ['required', 'string', 'min:2', 'max:100'],
             'level_id' => ['nullable', 'integer', 'min:1'],
+            'jurusan' => ['nullable', 'in:IPA,IPS,Akuntansi,Pemasaran,TKJ,Otodidak,Bahasa,Matematika,Seni,Kesenian'],
         ]);
         $active = $request->boolean('is_active');
         try {
             $updated = DB::table('subjects')->where('id', $id)->update([
                 'code' => mb_strtoupper($data['code']), 'name' => $data['name'],
-                'level_id' => $data['level_id'] ?? null, 'is_active' => $active ? 1 : 0,
+                'level_id' => $data['level_id'] ?? null, 'jurusan' => $data['jurusan'] ?? null,
+                'is_active' => $active ? 1 : 0,
             ]);
         } catch (QueryException $e) {
             if ($e->getCode() === '23000') {

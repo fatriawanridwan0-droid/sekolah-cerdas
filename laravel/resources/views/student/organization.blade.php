@@ -23,6 +23,7 @@
           @if(!in_array($organization->membership_status, ['active', 'pending'], true))
             <form method="post" action="/student/organization/enrollments">@csrf
               <input type="hidden" name="organization_id" value="{{ $organization->id }}">
+              <textarea name="join_reason" rows="2" maxlength="1000" placeholder="Alasan bergabung (opsional)"></textarea>
               <button class="btn btn-primary btn-xs" type="submit">{{ $organization->membership_status === 'rejected' ? 'Ajukan lagi' : 'Daftar' }}</button>
             </form>
           @else
@@ -83,6 +84,33 @@
           </form>
         @endforeach
       @endif
+    @endif
+
+    @php
+      $nominationOpen = in_array($item['election']->status, ['scheduled', 'active'], true)
+        && (! $item['election']->nomination_start || now()->greaterThanOrEqualTo($item['election']->nomination_start))
+        && (! $item['election']->nomination_end || now()->lessThanOrEqualTo($item['election']->nomination_end));
+    @endphp
+    @if($nominationOpen)
+      <details class="panel" style="margin-top:-6px;">
+        <summary class="btn btn-light">Ajukan Pencalonan</summary>
+        @foreach($item['positions'] as $p)
+          @if(!in_array($p['position_id'], $item['my_nominations']))
+            <form method="post" action="/student/organization/nominations" class="form-grid" style="margin-top:12px;">
+              @csrf
+              <input type="hidden" name="election_id" value="{{ $item['election']->id }}">
+              <input type="hidden" name="position_id" value="{{ $p['position_id'] }}">
+              <label>Posisi<input value="{{ $p['name'] }}" disabled></label>
+              <label>Alasan mencalon<textarea name="reason" rows="2" maxlength="255"></textarea></label>
+              <label>Visi<textarea name="vision" rows="3" maxlength="1000"></textarea></label>
+              <label>Misi<textarea name="mission" rows="3" maxlength="1000"></textarea></label>
+              <label>Program kerja<textarea name="work_program" rows="3" maxlength="1000"></textarea></label>
+              <label class="check-label span-2"><input type="checkbox" name="consent" value="1" required> Saya menyetujui pencalonan ini.</label>
+              <div class="form-actions"><button class="btn btn-primary">Kirim Pencalonan</button></div>
+            </form>
+          @endif
+        @endforeach
+      </details>
     @endif
   @endforeach
 @endif

@@ -32,7 +32,7 @@ return [
 
         'local' => [
             'driver' => 'local',
-            'root' => storage_path('app/private'),
+            'root' => 'D:\\\\sekolah-cerdas\\\\storage',
             'serve' => true,
             'throw' => false,
             'report' => false,
@@ -42,7 +42,7 @@ return [
         // agar file yang sudah ada tetap dapat diunduh.
         'uploads' => [
             'driver' => 'local',
-            'root' => env('UPLOAD_ROOT', base_path('../storage/uploads')),
+            'root' => 'D:\\\\sekolah-cerdas\\\\storage\\\\uploads',
             'throw' => false,
         ],
 

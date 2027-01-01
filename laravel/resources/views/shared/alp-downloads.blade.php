@@ -3,6 +3,47 @@
 @section('title', 'Download ALP')
 
 @section('content')
+<section class="panel" aria-labelledby="alp-pull-title">
+  <div class="panel-head">
+    <div>
+      <h2 id="alp-pull-title">Tarik File ALP dengan Token</h2>
+      <p>Pilih tipe ALP, masukkan slug file, lalu gunakan token Super Admin untuk memvalidasi pengunduhan.</p>
+    </div>
+  </div>
+
+  <form method="post" action="{{ route('admin.alp-files.pull') }}" class="alp-pull-grid">
+    @csrf
+    <label>Tipe ALP*
+      <select name="category" required>
+        <option value="">-- Pilih tipe --</option>
+        @foreach($categories as $code => $label)
+          <option value="{{ $code }}">{{ $label }}</option>
+        @endforeach
+      </select>
+    </label>
+    <label>Slug*
+      <input name="slug" maxlength="150" required placeholder="contoh: formulir-pendaftaran-siswa">
+    </label>
+    <label>Token*
+      <input type="password" name="token" required autocomplete="off" placeholder="Masukkan token ALP">
+    </label>
+    <div class="form-actions" style="align-self:end;">
+      <button type="submit" class="btn btn-primary">Tarik / Download</button>
+    </div>
+  </form>
+
+  <form method="post" action="{{ route('admin.alp-files.token.generate') }}" style="margin-top:12px;">
+    @csrf
+    <button type="submit" class="btn btn-light btn-sm">Generate / Reset Token Bersama</button>
+    <span class="small muted">{{ $downloadTokenConfigured ? 'Token bersama sudah dikonfigurasi.' : 'Token belum dikonfigurasi.' }}</span>
+  </form>
+</section>
+
+<style>
+.alp-pull-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:14px;align-items:end}
+@media(max-width:820px){.alp-pull-grid{grid-template-columns:1fr}.alp-pull-grid .form-actions{justify-content:flex-start}}
+</style>
+
 <div class="page-heading">
   <div>
     <div class="eyebrow">DOWNLOAD ALP</div>
@@ -51,19 +92,15 @@
     </form>
 
     @forelse($files[$category] as $file)
-      <div class="d-flex align-items-center gap-3 mb-2" style="padding:10px;border:1px solid var(--border-soft);border-radius:10px;">
-        <div style="flex:1;">
+      <div class="alp-file-row" style="display:grid;grid-template-columns:minmax(180px,1.4fr) minmax(140px,.8fr) minmax(100px,.6fr) auto auto auto;gap:12px;align-items:center;padding:12px;border:1px solid var(--border-soft);border-radius:10px;margin-bottom:10px;">
+        <div>
           <strong>{{ $file['display_name'] }}</strong>
           <div class="small muted">File: {{ $file['name'] }}</div>
-          @if($file['slug'])
-            <div class="small muted">Slug: {{ $file['slug'] }}</div>
-          @endif
           <div class="small muted">{{ number_format($file['size'] / 1024, 1, ',', '.') }} KB</div>
         </div>
+        <div class="small"><strong>Slug</strong><div class="mono">{{ $file['slug'] ?: '-' }}</div></div>
+        <div class="small"><strong>Tipe</strong><div>{{ $label }}</div></div>
         <span class="pill {{ $file['is_active'] ? 'pill-green' : 'pill-amber' }}">{{ $file['is_active'] ? 'Aktif' : 'Nonaktif' }}</span>
-        @if($file['is_active'])
-          <a class="btn btn-light btn-sm" href="{{ route('alp.download', ['category' => $category, 'filename' => $file['name']]) }}">Download</a>
-        @endif
         @if($file['metadata_id'])
           <details>
             <summary class="btn btn-light btn-sm">Edit</summary>
@@ -77,6 +114,11 @@
               <button type="submit" class="btn btn-primary btn-sm">Simpan</button>
             </form>
           </details>
+          <form method="post" action="{{ route('admin.alp-files.destroy', $file['metadata_id']) }}" onsubmit="return confirm('Hapus file ALP ini?')">
+            @csrf
+            @method('DELETE')
+            <button type="submit" class="btn btn-danger btn-sm">Hapus</button>
+          </form>
         @endif
       </div>
     @empty

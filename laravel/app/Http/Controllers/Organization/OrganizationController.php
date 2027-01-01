@@ -997,6 +997,19 @@ class OrganizationController extends Controller
             'voting_end' => ['nullable', 'datetime'],
         ]);
 
+        if (! empty($data['nomination_start']) && ! empty($data['nomination_end'])
+            && $data['nomination_end'] < $data['nomination_start']) {
+            return back()->withInput()->withErrors(['nomination_end' => 'Akhir pencalonan harus setelah mulai pencalonan.']);
+        }
+        if (! empty($data['voting_start']) && ! empty($data['voting_end'])
+            && $data['voting_end'] < $data['voting_start']) {
+            return back()->withInput()->withErrors(['voting_end' => 'Akhir voting harus setelah mulai voting.']);
+        }
+        if (! empty($data['nomination_end']) && ! empty($data['voting_start'])
+            && $data['voting_start'] < $data['nomination_end']) {
+            return back()->withInput()->withErrors(['voting_start' => 'Voting harus dimulai setelah pencalonan berakhir.']);
+        }
+
         $classId = (int) $data['class_id'];
         $this->authorizeClass($classId);
         if (! $this->canManage()) {

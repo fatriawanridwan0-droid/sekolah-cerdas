@@ -1,0 +1,27 @@
+$kind: http-request
+method: POST
+url: '{{base_url}}/login'
+order: 2000
+body:
+  type: urlencoded
+  content:
+    - key: _token
+      value: '{{csrf_token}}'
+    - key: identifier
+      value: '{{admin_identifier}}'
+    - key: password
+      value: '{{admin_password}}'
+settings:
+  followRedirects: false
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Status is 302', function () {
+        pm.response.to.have.status(302);
+      });
+
+      pm.test('Location header does not contain /login', function () {
+        const location = pm.response.headers.get('Location') || '';
+        pm.expect(location).to.not.include('/login');
+      });
