@@ -84,6 +84,10 @@ class Fase3PermissionMatrixSeeder extends Seeder
             // Pengaturan Sekolah - hanya Super Admin
             ['sekolah.view', 'Lihat pengaturan sekolah', 'sekolah', false],
             ['sekolah.manage', 'Kelola pengaturan sekolah', 'sekolah', true],
+            ['alp.registration.siswa.approve', 'Terima pendaftaran ALP siswa', 'alp_registration', false],
+            ['alp.registration.staff_guru.approve', 'Terima pendaftaran ALP staff/guru', 'alp_registration', false],
+            ['alp.registration.admin.approve', 'Terima pendaftaran ALP admin', 'alp_registration', false],
+            ['alp.registration.orang_tua.approve', 'Terima pendaftaran ALP orang tua', 'alp_registration', false],
         ];
         foreach ($permissions as [$code, $name, $module, $superOnly]) {
             DB::table('permissions')->updateOrInsert(['code' => $code], [

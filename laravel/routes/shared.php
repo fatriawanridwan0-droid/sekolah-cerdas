@@ -7,6 +7,8 @@ use App\Http\Controllers\Shared\GuideController;
 use App\Http\Controllers\Shared\ImpersonationController;
 use App\Http\Controllers\Shared\AccountProfileController;
 use App\Http\Controllers\Shared\SchoolBrandController;
+use App\Http\Controllers\Shared\AlpController;
+use App\Http\Controllers\AlpRegistrationController;
 use App\Http\Controllers\StudentReports\StudentReportController;
 use Illuminate\Support\Facades\Route;
 
@@ -27,6 +29,15 @@ Route::middleware('auth')->group(function () {
     Route::get('/reports/attachments/{attachmentId}', [StudentReportController::class, 'attachment'])->whereNumber('attachmentId');
     Route::get('/guide/pdf', [GuideController::class, 'pdf']);
     Route::get('/guide/flowchart', [App\Http\Controllers\Shared\SystemFlowController::class, 'index'])->name('guide.flowchart');
+    Route::get('/alp/{category}/{filename}', [AlpController::class, 'download'])->name('alp.download');
+
+    Route::get('/alp-registration-requests', [AlpRegistrationController::class, 'index'])
+        ->name('admin.alp-registration.requests')
+        ->middleware('permission:alp.registration.siswa.approve,alp.registration.staff_guru.approve,alp.registration.admin.approve,alp.registration.orang_tua.approve');
+    Route::post('/alp-registration-requests/{id}/approve', [AlpRegistrationController::class, 'approve'])
+        ->name('admin.alp-registration.approve');
+    Route::post('/alp-registration-requests/{id}/reject', [AlpRegistrationController::class, 'reject'])
+        ->name('admin.alp-registration.reject');
 
     Route::post('/impersonate/stop', [ImpersonationController::class, 'stop']);
     Route::post('/impersonate/{id}', [ImpersonationController::class, 'start'])->whereNumber('id');

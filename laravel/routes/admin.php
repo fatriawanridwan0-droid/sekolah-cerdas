@@ -22,12 +22,25 @@ use App\Http\Controllers\Admin\SubjectController;
 use App\Http\Controllers\Admin\TeachingAssignmentController;
 use App\Http\Controllers\Admin\TimetableController;
 use App\Http\Controllers\Admin\UserController;
+use App\Http\Controllers\Shared\AlpController;
+use App\Http\Controllers\AlpRegistrationController;
 use App\Http\Controllers\Organization\OrganizationController;
 use App\Http\Controllers\StudentReports\StudentReportController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'role:admin', 'permission:admin.access'])->prefix('admin')->group(function () {
     Route::get('/', [AdminController::class, 'dashboard']);
+    Route::get('/alp-downloads', [AlpController::class, 'index'])->name('admin.alp-downloads');
+    Route::get('/alp-downloads/assessment/{form}', [AlpController::class, 'assessmentForm'])->name('admin.alp-assessment.form');
+    Route::post('/alp-downloads/files/{id}', [AlpController::class, 'updateFile'])->name('admin.alp-files.update');
+    Route::post('/alp-downloads/{category}/upload', [AlpController::class, 'upload'])->name('admin.alp-files.upload');
+    Route::get('/alp-registration-requests', [AlpRegistrationController::class, 'index'])
+        ->name('admin.alp-registration.requests.legacy')
+        ->middleware('permission:alp.registration.siswa.approve,alp.registration.staff_guru.approve,alp.registration.admin.approve,alp.registration.orang_tua.approve');
+    Route::post('/alp-registration-requests/{id}/approve', [AlpRegistrationController::class, 'approve'])
+        ->name('admin.alp-registration.approve.legacy');
+    Route::post('/alp-registration-requests/{id}/reject', [AlpRegistrationController::class, 'reject'])
+        ->name('admin.alp-registration.reject.legacy');
 
     Route::get('/users', [UserController::class, 'index']);
     Route::post('/users', [UserController::class, 'store']);

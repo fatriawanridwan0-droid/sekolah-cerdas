@@ -2,6 +2,15 @@
 @section('title', 'Role & Permission')
 @section('content')
 <div class="page-heading"><div><div class="eyebrow">OTORISASI</div><h1>Role &amp; Permission</h1><p>Kelola role dinamis dan permission masing-masing. Super Admin dan Admin Sekolah otomatis memiliki seluruh modul (Admin Sekolah tanpa kewenangan sistem inti).</p></div></div>
+<nav class="panel" aria-label="Navigasi administrasi pengguna" style="padding:12px 16px;margin-bottom:16px;">
+  <div style="display:flex;flex-wrap:wrap;gap:8px;">
+    <a class="btn btn-light btn-sm" href="/admin/users">User</a>
+    @can('group.view')
+      <a class="btn btn-light btn-sm" href="/admin/group">Grup</a>
+    @endcan
+    <a class="btn btn-primary btn-sm" href="/admin/roles">Roll User</a>
+  </div>
+</nav>
 <div class="panel"><h2>Tambah role</h2><form method="post" action="/admin/roles" class="form-grid">@csrf
 <label>Kode role<input name="code" required placeholder="contoh: wakil_kepala_sekolah" pattern="[a-z0-9_]+" title="Huruf kecil, angka, dan garis bawah"></label>
 <label>Nama role<input name="name" required maxlength="100"></label>

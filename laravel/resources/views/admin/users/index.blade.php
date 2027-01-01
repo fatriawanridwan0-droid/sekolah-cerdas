@@ -2,6 +2,17 @@
 @section('title', 'Manajemen Pengguna')
 @section('content')
 <div class="page-heading"><div><div class="eyebrow">ADMINISTRASI AKUN</div><h1>Manajemen Pengguna</h1><p>Admin membuat akun admin dan guru. Akun siswa dibuat melalui aktivasi daftar induk.</p></div></div>
+<nav class="panel" aria-label="Navigasi administrasi pengguna" style="padding:12px 16px;margin-bottom:16px;">
+  <div style="display:flex;flex-wrap:wrap;gap:8px;">
+    <a class="btn btn-primary btn-sm" href="/admin/users">User</a>
+    @can('group.view')
+      <a class="btn btn-light btn-sm" href="/admin/group">Grup</a>
+    @endcan
+    @can('system.roles.manage')
+      <a class="btn btn-light btn-sm" href="/admin/roles">Roll User</a>
+    @endcan
+  </div>
+</nav>
 <div class="panel"><div class="panel-head"><div><h2>Tambah Pengguna</h2><p>Buat akun lengkap (data pribadi, keluarga/KK, profesi, dan hak akses) lewat popup.</p></div>
   <button type="button" class="btn btn-primary" id="btn-open-create-user">+ Tambah Pengguna</button>
 </div></div>

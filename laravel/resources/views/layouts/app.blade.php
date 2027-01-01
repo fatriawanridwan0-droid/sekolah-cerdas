@@ -158,7 +158,7 @@
         </button>
       </div>
       @php($isSuperTopbar = app(\App\Services\Access\PermissionService::class)->isSuperAdmin($u))
-      @if($u->role === 'admin' || $isSuperTopbar)
+      @if($isSuperTopbar)
       <form method="get" action="{{ route('guide.flowchart') }}" title="Lihat menu per role user">
         <select name="role" onchange="this.form.submit()" style="padding:5px 8px;border-radius:8px;border:1px solid var(--border-soft);background:#fff;font-size:12px;">
           <option value="own">Lihat Menu: Saya</option>
@@ -424,6 +424,14 @@
         @php($isSuperAdmin = \Illuminate\Support\Facades\DB::table('user_roles as ur')->join('roles as r', 'r.id', '=', 'ur.role_id')->where('ur.user_id', auth()->id())->where('r.is_super', 1)->exists())
         @if($isSuperAdmin)
           <a class="nav-link {{ request()->is('admin/queue-settings*') ? 'active' : '' }}" href="/admin/queue-settings"><span>Antrean &amp; OCR</span></a>
+          <a class="nav-link {{ request()->is('admin/alp-downloads*') ? 'active' : '' }}" href="/admin/alp-downloads"><span>Download ALP</span></a>
+        @endif
+        @if(app(\App\Services\Access\PermissionService::class)->isSuperAdmin(auth()->user())
+          || auth()->user()->can('alp.registration.siswa.approve')
+          || auth()->user()->can('alp.registration.staff_guru.approve')
+          || auth()->user()->can('alp.registration.admin.approve')
+          || auth()->user()->can('alp.registration.orang_tua.approve'))
+          <a class="nav-link {{ request()->is('alp-registration-requests*') ? 'active' : '' }}" href="/alp-registration-requests"><span>Penerimaan Pendaftaran ALP</span></a>
         @endif
         @can('roster.view')
           @if(app(\App\Services\Access\MenuVisibilityService::class)->shouldShowMenu(auth()->user(), 'admin.roster', true))

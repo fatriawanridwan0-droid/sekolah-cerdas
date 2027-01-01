@@ -26,7 +26,7 @@ class MenuController extends Controller
     {
         $validated = $request->validate([
             'key_code' => 'required|string|max:100|unique:menus,key_code',
-            'label' => 'required|string|max:150',
+            'label' => 'nullable|string|max:150',
             'route_path' => 'nullable|string|max:255',
             'parent_id' => 'nullable|integer|exists:menus,id',
             'sort_order' => 'nullable|integer',
@@ -35,7 +35,7 @@ class MenuController extends Controller
 
         $id = DB::table('menus')->insertGetId([
             'key_code' => $validated['key_code'],
-            'label' => $validated['label'],
+            'label' => $this->labelForKey($validated['key_code'], $validated['label'] ?? null),
             'route_path' => $validated['route_path'] ?? null,
             'parent_id' => $validated['parent_id'] ?? null,
             'sort_order' => (int) ($validated['sort_order'] ?? 0),
@@ -73,7 +73,7 @@ class MenuController extends Controller
 
         $validated = $request->validate([
             'key_code' => 'required|string|max:100|unique:menus,key_code,' . $id,
-            'label' => 'required|string|max:150',
+            'label' => 'nullable|string|max:150',
             'route_path' => 'nullable|string|max:255',
             'parent_id' => 'nullable|integer|exists:menus,id',
             'sort_order' => 'nullable|integer',
@@ -87,7 +87,7 @@ class MenuController extends Controller
 
         DB::table('menus')->where('id', $id)->update([
             'key_code' => $validated['key_code'],
-            'label' => $validated['label'],
+            'label' => $this->labelForKey($validated['key_code'], $validated['label'] ?? null),
             'route_path' => $validated['route_path'] ?? null,
             'parent_id' => $validated['parent_id'] ?? null,
             'sort_order' => (int) ($validated['sort_order'] ?? 0),
@@ -135,5 +135,19 @@ class MenuController extends Controller
             return 'student';
         }
         return null;
+    }
+
+    private function labelForKey(string $keyCode, ?string $label): string
+    {
+        $label = trim((string) $label);
+        if ($label !== '') {
+            return $label;
+        }
+
+        $segment = collect(explode('.', trim($keyCode)))
+            ->filter()
+            ->last() ?: 'Menu';
+
+        return ucfirst(str_replace(['-', '_'], ' ', (string) $segment));
     }
 }

@@ -48,6 +48,7 @@
 
       <div class="auth-links">
         <a href="/register">Buat akun baru</a>
+        <a href="/alp/registration">Pendaftaran Digital ALP</a>
         <span class="muted small">Butuh bantuan? Hubungi admin sekolah.</span>
       </div>
       <div class="auth-note">Sistem akan otomatis mendeteksi role Anda berdasarkan nomor induk yang dimasukkan.</div>

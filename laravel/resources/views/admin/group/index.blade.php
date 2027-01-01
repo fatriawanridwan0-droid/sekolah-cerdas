@@ -1,4 +1,4 @@
-@extends('layouts.app')
+﻿@extends('layouts.app')
 @section('title', 'Grup Akses')
 @section('content')
 <div class="page-heading">
@@ -9,6 +9,16 @@
   </div>
   <a href="{{ route('admin.group.create') }}" class="btn btn-primary">+ Tambah Grup</a>
 </div>
+
+<nav class="panel" aria-label="Navigasi administrasi pengguna" style="padding:12px 16px;margin-bottom:16px;">
+  <div style="display:flex;flex-wrap:wrap;gap:8px;">
+    <a class="btn btn-light btn-sm" href="/admin/users">User</a>
+    <a class="btn btn-primary btn-sm" href="/admin/group">Grup</a>
+    @can('system.roles.manage')
+      <a class="btn btn-light btn-sm" href="/admin/roles">Roll User</a>
+    @endcan
+  </div>
+</nav>
 
 <div class="panel">
   <div class="panel-head">
@@ -100,7 +110,7 @@
   <div class="panel-head">
     <div>
       <h2>User dengan akses: {{ $selectedMenu->label }}</h2>
-      <p><code>{{ $selectedMenu->key_code }}</code> · {{ count($menuUsers) }} user memiliki akses (sumber: Level / Role, Grup, atau Individual).</p>
+      <p><code>{{ $selectedMenu->key_code }}</code> Â· {{ count($menuUsers) }} user memiliki akses (sumber: Level / Role, Grup, atau Individual).</p>
     </div>
     <a href="{{ route('admin.group') }}" class="btn btn-light btn-sm">Tutup</a>
   </div>
@@ -108,7 +118,7 @@
   {{-- Pencarian & filter --}}
   <div class="toolbar-form" style="margin-bottom:14px;">
     <label class="grow">Cari nama / identitas
-      <input type="search" id="access-search" placeholder="Ketik nama atau identitas…" autocomplete="off">
+      <input type="search" id="access-search" placeholder="Ketik nama atau identitasâ€¦" autocomplete="off">
     </label>
     <label>Level akun
       <select id="access-level">
@@ -130,7 +140,7 @@
       <select id="access-jenjang">
         <option value="">Semua jenjang</option>
         @foreach($levels as $l)
-          <option value="{{ $l->id }}">{{ $l->code }} · {{ $l->name }}</option>
+          <option value="{{ $l->id }}">{{ $l->code }} Â· {{ $l->name }}</option>
         @endforeach
       </select>
     </label>
@@ -191,7 +201,7 @@
     @csrf
     <div id="add-user-hidden"></div>
     <div class="form-grid">
-      <label class="grow">Tambah user — cari nama / identitas (minimal 3 huruf)
+      <label class="grow">Tambah user â€” cari nama / identitas (minimal 3 huruf)
         <input type="search" id="add-user-search" placeholder="Contoh: Budi atau GUR001" autocomplete="off">
       </label>
     </div>
@@ -217,7 +227,7 @@
         <select name="group_code" onchange="this.form.submit()">
           <option value="">Semua kode (5)</option>
           @foreach($groupCodes as $gc)
-            <option value="{{ $gc->code }}" @selected($groupCode === $gc->code)>{{ $gc->code }} — {{ $gc->nama }}</option>
+            <option value="{{ $gc->code }}" @selected($groupCode === $gc->code)>{{ $gc->code }} â€” {{ $gc->nama }}</option>
           @endforeach
         </select>
       </label>
@@ -249,7 +259,7 @@
 
 <div class="panel">
   <div class="panel-head">
-    <div><h2>Daftar Grup</h2><p>{{ $groups->total() }} grup · khusus Super Admin.</p></div>
+    <div><h2>Daftar Grup</h2><p>{{ $groups->total() }} grup Â· khusus Super Admin.</p></div>
   </div>
   <div class="table-wrap"><table class="table">
     <thead>
@@ -288,7 +298,6 @@
 </div>
 @endif
 @endsection
-
 @if($selectedMenu)
 @push('scripts')
 <script>
@@ -408,7 +417,7 @@
     addResults.innerHTML = items.map(function (u) {
       return '<label class="user-menu-access-item"><input type="checkbox" class="add-user-check" value="' + esc(u.id) + '"'
         + (chosen.has(String(u.id)) ? ' checked' : '') + '>'
-        + '<span><strong>' + esc(u.full_name) + '</strong><code>' + esc(u.identifier) + ' — ' + esc(u.role) + '</code></span></label>';
+        + '<span><strong>' + esc(u.full_name) + '</strong><code>' + esc(u.identifier) + ' â€” ' + esc(u.role) + '</code></span></label>';
     }).join('');
     Array.prototype.slice.call(addResults.querySelectorAll('.add-user-check')).forEach(function (cb) {
       cb.addEventListener('change', function () {
@@ -431,7 +440,7 @@
       return;
     }
     timer = setTimeout(function () {
-      addResults.innerHTML = '<p class="small muted">Mencari…</p>';
+      addResults.innerHTML = '<p class="small muted">Mencariâ€¦</p>';
       fetch(searchUrl + '?q=' + encodeURIComponent(q), { credentials: 'same-origin' })
         .then(function (r) { return r.json(); })
         .then(function (data) { renderResults(data.items || []); })
@@ -443,3 +452,4 @@
 </script>
 @endpush
 @endif
+

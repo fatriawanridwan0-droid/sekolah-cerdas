@@ -19,8 +19,9 @@
                         </div>
 
                         <div class="mb-3">
-                            <label>Label <span class="text-danger">*</span></label>
-                            <input type="text" name="label" class="form-control" value="{{ old('label', $menu->label ?? '') }}" required>
+                            <label>Label</label>
+                            <input type="text" name="label" class="form-control" value="{{ old('label', $menu->label ?? '') }}" placeholder="Kosongkan untuk membuat label otomatis">
+                            <small class="text-muted">Jika dikosongkan, sistem membuat label dari bagian akhir Key Kode.</small>
                         </div>
 
                         <div class="mb-3">
